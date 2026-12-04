@@ -9,10 +9,10 @@ pub fn hex(bytes: &[u8]) -> String {
 }
 
 /// Tooling schema v1: unsigned 64-bit quantities use fixed-width lowercase hex strings.
-pub const MAX_MANIFEST_BYTES: usize = 1_048_576;
+pub const MAX_MANIFEST_BYTES: usize = 8_388_608;
 pub const MAX_JSON_DEPTH: usize = 16;
-pub const MAX_DESCRIPTOR_ITEMS: usize = 256;
-pub const MAX_TEXT_BYTES: usize = 4096;
+pub const MAX_DESCRIPTOR_ITEMS: usize = 16_384;
+pub const MAX_TEXT_BYTES: usize = 8_192;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportError { TooManyItems, TextTooLong, TooDeep, ByteBudgetExceeded }
 
@@ -379,5 +379,149 @@ mod tests {
         let all_cat = export_all_builtin_providers().expect("export all 11 built-in providers");
         assert_eq!(all_cat["catalog"]["provider_count"], 11);
         assert_eq!(all_cat["catalog"]["qudt_units"].as_array().unwrap().len(), 14);
+    }
+
+    #[test]
+    fn sdk_conformance_exports_432_morphism_1296_nquin_scale_provider_and_rejects_overflow() {
+        use vibescript_abi::{
+            BorrowedSliceView, CallerOutputSlice, DeterminismGuarantee, EffectSet, FuncDescriptor,
+            NQuin48, ParamSpec, PrimitiveKind, ProviderDescriptor, ResourceEnvelope,
+            ReversibilityKind, SemVer64, StableFuncId, SubNamespaceDescriptor, TargetProfileMask,
+            VibeTrap,
+        };
+
+        const SUB_COUNT: usize = 58;
+        const FUNC_COUNT: usize = 432;
+        const QUIN_COUNT: usize = FUNC_COUNT * 3;
+        const PARAMS: &[ParamSpec] = &[ParamSpec::slice("input", PrimitiveKind::F64, 1, 16)];
+
+        let mut quins = Vec::with_capacity(QUIN_COUNT);
+        let mut subs = Vec::with_capacity(SUB_COUNT);
+        let mut global_idx: u32 = 0;
+
+        for sub_idx in 0..SUB_COUNT {
+            // Distribute 432 functions across 58 sub-namespaces: 26 * 8 + 32 * 7 = 432.
+            let funcs_in_sub = if sub_idx < 26 { 8 } else { 7 };
+            let sub_name: &'static str = Box::leak(format!("ns_{sub_idx:02}").into_boxed_str());
+            let mut funcs = Vec::with_capacity(funcs_in_sub);
+
+            for local_idx in 0..funcs_in_sub {
+                let fn_name: &'static str =
+                    Box::leak(format!("morphism_{global_idx:03}").into_boxed_str());
+                let fn_iri: &'static str = Box::leak(
+                    format!("https://qualiadb.org/ext/scale/{sub_name}/{fn_name}").into_boxed_str(),
+                );
+                let base_quin = global_idx * 3;
+                quins.push(NQuin48::precondition(
+                    fn_iri,
+                    "https://qualiadb.org/schema/vibe#FiniteRealInputs",
+                    u64::from(base_quin + 1),
+                ));
+                quins.push(NQuin48::postcondition(
+                    fn_iri,
+                    "https://qualiadb.org/schema/vibe#DeterministicOutput",
+                    u64::from(base_quin + 2),
+                ));
+                quins.push(NQuin48::invariant(
+                    fn_iri,
+                    "https://qualiadb.org/schema/vibe#BoundedZeroHeap",
+                    u64::from(base_quin + 3),
+                ));
+
+                funcs.push(FuncDescriptor::const_new(
+                    fn_name,
+                    fn_iri,
+                    StableFuncId::new(sub_idx as u16, local_idx as u16),
+                    "(f64[1..16])->f64",
+                    PARAMS,
+                    PrimitiveKind::F64,
+                    1,
+                    EffectSet::PURE_COMPUTE,
+                    DeterminismGuarantee::DeterministicTolerance,
+                    ReversibilityKind::PureNoState,
+                    ResourceEnvelope::hot_zero_heap(64, 8),
+                    (base_quin, 1),
+                    (base_quin + 1, 1),
+                    (base_quin + 2, 1),
+                ));
+                global_idx += 1;
+            }
+
+            subs.push(SubNamespaceDescriptor {
+                name: sub_name,
+                sub_id: sub_idx as u16,
+                functions: Box::leak(funcs.into_boxed_slice()),
+            });
+        }
+
+        assert_eq!(global_idx as usize, FUNC_COUNT);
+        assert_eq!(quins.len(), QUIN_COUNT);
+
+        struct ScaleProvider {
+            desc: &'static ProviderDescriptor,
+            quins: &'static [NQuin48],
+        }
+
+        impl VibeNamespaceProvider for ScaleProvider {
+            fn descriptor(&self) -> &'static ProviderDescriptor {
+                self.desc
+            }
+            fn static_ontology_nquins(&self) -> &'static [NQuin48] {
+                self.quins
+            }
+            fn call(
+                &self,
+                _stable_id: StableFuncId,
+                _inputs: &[BorrowedSliceView<'_>],
+                _output: &mut CallerOutputSlice<'_>,
+            ) -> Result<u64, VibeTrap> {
+                panic!("tooling conformance/export must never execute provider")
+            }
+        }
+
+        let subs_static: &'static [SubNamespaceDescriptor] = Box::leak(subs.into_boxed_slice());
+        let quins_static: &'static [NQuin48] = Box::leak(quins.into_boxed_slice());
+        let desc_static: &'static ProviderDescriptor = Box::leak(Box::new(
+            ProviderDescriptor::const_new(
+                "https://qualiadb.org/ext/scale-hypermedia-test",
+                "scale",
+                SemVer64::release(0, 3, 0),
+                SemVer64::release(0, 3, 0),
+                TargetProfileMask::ALL_CPU,
+                subs_static,
+                QUIN_COUNT as u32,
+            ),
+        ));
+
+        let provider = ScaleProvider {
+            desc: desc_static,
+            quins: quins_static,
+        };
+
+        let verified = verify_provider_sdk_conformance(&provider)
+            .expect("432-morphism / 1296-NQuin48 provider must pass SDK conformance");
+        let exported =
+            export(&provider).expect("432-morphism / 1296-NQuin48 provider must export cleanly");
+        assert_eq!(verified, exported);
+
+        let exported_subs = exported["manifest"]["provider"]["sub_namespaces"]
+            .as_array()
+            .expect("sub_namespaces array");
+        assert_eq!(exported_subs.len(), SUB_COUNT);
+        let exported_func_count: usize = exported_subs
+            .iter()
+            .map(|s| s["functions"].as_array().expect("functions array").len())
+            .sum();
+        assert_eq!(exported_func_count, FUNC_COUNT);
+        assert_eq!(
+            exported["manifest"]["provider"]["ontology_nquins"]
+                .as_array()
+                .expect("ontology_nquins array")
+                .len(),
+            QUIN_COUNT
+        );
+
+        let overflow = Value::Array(vec![json!(0); MAX_DESCRIPTOR_ITEMS + 1]);
+        assert_eq!(manifest_bytes(&overflow), Err(ExportError::TooManyItems));
     }
 }

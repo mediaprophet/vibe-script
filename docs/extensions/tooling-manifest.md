@@ -47,10 +47,10 @@ ontology truth or actual runtime target availability.
 ## Resource limits and error behavior
 
 Exports are cold tooling work, outside the engine hot ABI and Sentinel arena. Before
-constructing descriptor JSON, tooling admits at most 256 combined namespace,
-function, parameter and ontology records; each text field is at most 4096 UTF-8
-bytes and combined declared text is at most 131072 bytes. Serialization admits at
-most 16 nesting levels, 256 entries per container and 1048576 emitted bytes. API
+constructing descriptor JSON, tooling admits at most 16384 combined namespace,
+function, parameter and ontology records; each text field is at most 8192 UTF-8
+bytes and combined declared text is at most 1048576 bytes. Serialization admits at
+most 16 nesting levels, 16384 entries per container and 8388608 emitted bytes. API
 functions return `ExportError`; partial byte buffers are discarded. CLI fails with
 nonzero exit, HTTP returns 500, and LSP returns an explicit error object in its
 custom discovery result. No partial manifest or digest is published.
