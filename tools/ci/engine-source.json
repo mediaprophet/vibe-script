@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/mediaprophet/qualiaDB",
-  "revision": "cea504a9c326db24795c3aa8d4c540bdc7ec5209",
+  "revision": "00cdd3bdfce8e7eb2c80c9b44a509a0a9958d507",
   "qualified": true,
   "requiredPaths": ["Cargo.toml", "crates/vibe/Cargo.toml", "crates/vibe/src/extension_registry/mod.rs", "crates/vibescript-abi/Cargo.toml", "crates/vibescript-abi/src/lib.rs"]
 }

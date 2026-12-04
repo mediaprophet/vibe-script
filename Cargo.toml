@@ -14,11 +14,3 @@ authors = ["Timothy Charles Holborn <timothy.holborn@gmail.com>"]
 
 [patch."https://github.com/mediaprophet/vibe-script.git"]
 vibescript-abi = { path = "../qualiaDB/crates/vibescript-abi" }
-
-[patch."https://github.com/mediaprophet/etalon.git"]
-etalon-vibe = { path = "../etalon/crates/etalon-vibe" }
-etalon-nquin = { path = "../etalon/crates/etalon-nquin" }
-etalon-resources = { path = "../etalon/crates/etalon-resources" }
-etalon-sense-core = { path = "../etalon/crates/etalon-sense-core" }
-etalon-signal = { path = "../etalon/crates/etalon-signal" }
-etalon-wgsl-forge = { path = "../etalon/crates/etalon-wgsl-forge" }

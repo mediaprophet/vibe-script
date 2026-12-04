@@ -129,6 +129,7 @@ dependencies = [
 [[package]]
 name = "etalon-nquin"
 version = "0.0.3"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
 dependencies = [
  "bytemuck",
  "log",
@@ -138,18 +139,22 @@ dependencies = [
 [[package]]
 name = "etalon-resources"
 version = "0.0.3"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
 
 [[package]]
 name = "etalon-sense-core"
 version = "0.0.3"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
 
 [[package]]
 name = "etalon-signal"
 version = "0.0.3"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
 
 [[package]]
 name = "etalon-vibe"
 version = "0.0.3"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
 dependencies = [
  "etalon-nquin",
  "etalon-resources",
@@ -162,6 +167,7 @@ dependencies = [
 [[package]]
 name = "etalon-wgsl-forge"
 version = "0.0.3"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
 dependencies = [
  "blake3",
  "bytemuck",
