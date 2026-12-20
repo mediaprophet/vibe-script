@@ -69,6 +69,84 @@ const KEYWORDS: &[(&str, &str)] = &[
     ("enum", "Algebraic enum declaration"),
     ("match", "Pattern match"),
     ("when", "Cell or law guard"),
+    (
+        "direction",
+        "First-class Puppeteer `InstructiveDirectionEnvelope` (`direction aura|pulse name { ... }`; 64 B `align(16)` GPU uniform parcel)",
+    ),
+    (
+        "aura",
+        "Continuous ontological / physical state modulation mode (`DirectionMode::Aura = 0`) for `direction aura <name> { ... }`",
+    ),
+    (
+        "pulse",
+        "Discrete event / excitation impulse mode (`DirectionMode::Pulse = 1`) for `direction pulse <name> { ... }`",
+    ),
+    (
+        "cohort",
+        "First-class `StructuralCohortSelector` (`cohort name { diameter_min_m, diameter_max_m, matter_id, ... }`; 32 B `CohortDescriptor`)",
+    ),
+    (
+        "wind_field",
+        "First-class `CorrelatedWindField` (`wind_field name { cell_origin, cell_dimensions, grid_resolution, ... }`; 48 B `FluidPressureField`)",
+    ),
+];
+
+/// Rich Puppeteer ABI types, cohort fields, and `STAGE-6:ACTUATE` symbols for completion & hover.
+const PUPPETEER_SYMBOLS: &[(&str, u8, &str, &str)] = &[
+    (
+        "InstructiveDirectionEnvelope",
+        22,
+        "Frozen 64 B (`align(16)`) GPU uniform parcel for Puppeteer `aura`/`pulse` direction",
+        "Layout: `origin_and_radius: [f32; 4]`, `wind_vector_and_gust: [f32; 4]`, `time_bounds_and_phase: [f32; 4]`, `cohort_mask_and_flags: [u32; 4]` (mode `0=aura`, `1=pulse`; `0xFFFF_FFFF` targets all cohorts).",
+    ),
+    (
+        "StructuralCohortSelector",
+        22,
+        "Semantic & physical sub-part selector (`qhmc:StructuralCohortSelector`) lowered to 32 B `CohortDescriptor`",
+        "Partitions entity sub-parts by physical diameter bands (`diameter_min_m`..`diameter_max_m`), `.m64` `matter_id`, flexural rigidity $EI \\propto r^4$, damping, and wind/acoustic/thermal flags.",
+    ),
+    (
+        "CorrelatedWindField",
+        22,
+        "Unified multi-physics atmospheric field (`qdb:CorrelatedWindField`) lowered to 48 B `FluidPressureField`",
+        "Drives aero-structural cohort drag, forced convective cooling $H = h_c(u)(T_s - T_a)$, latent cooling, particulates, `.qac` aero-acoustics, and Fresnel water glint from a single shared field.",
+    ),
+    (
+        "diameter_min_m",
+        5,
+        "Minimum cross-sectional cohort diameter in metres (`f32 >= 0.0`)",
+        "Lower bound of `CohortDescriptor` diameter band (supports SI quantities such as `15mm` or `0.015`). Must satisfy `0.0 <= diameter_min_m <= diameter_max_m`.",
+    ),
+    (
+        "diameter_max_m",
+        5,
+        "Maximum cross-sectional cohort diameter in metres (`f32 >= diameter_min_m`)",
+        "Upper bound of `CohortDescriptor` diameter band (e.g. `60mm` for secondary branch cohorts). Must satisfy `diameter_max_m >= diameter_min_m`.",
+    ),
+    (
+        "matter_id",
+        5,
+        "Index into GPU-resident 64-byte aligned `.m64` `Matter64Record` storage buffer (`u32`)",
+        "Binds a structural cohort directly to SI constitutive constants (density, Young's modulus, thermal capacity, emissivity) without unitless artist sliders.",
+    ),
+    (
+        "cohort_id",
+        5,
+        "Addressable structural cohort identifier (`u32`; `0xFFFF_FFFF` or `\"all\"` targets all cohorts)",
+        "Links `direction aura|pulse` envelopes (`target_cohort_id` / `cohort_id`) to declared `cohort` selectors and `qhmc:OntologicalIndex` cohort entries.",
+    ),
+    (
+        "cohort_envelope_actuate",
+        3,
+        "Default `STAGE-6:ACTUATE` cohort/envelope actuation preset (replaces legacy `keyframe_blend`)",
+        "Evaluates phase-lagged hierarchical cohort response driven by Puppeteer `aura`/`pulse` envelopes rather than baked per-vertex keyframes.",
+    ),
+    (
+        "STAGE-6:ACTUATE",
+        21,
+        "Pipeline actuation stage — defaults to `cohort_envelope_actuate` over GPU-resident `CohortDescriptor` & `InstructiveDirectionEnvelope`",
+        "Legacy `keyframe_blend` is decoupled into `vibe::animation::legacy_compat`; `STAGE-6:ACTUATE` defaults to cohort/envelope actuation.",
+    ),
 ];
 
 fn clinic_chunk() -> &'static VocabChunk {
@@ -251,6 +329,15 @@ pub fn completions_at(src: &str, line: usize, character: usize) -> Vec<Value> {
             "detail": detail,
         }));
     }
+    for (label, kind, detail, docs) in PUPPETEER_SYMBOLS {
+        out.push(json!({
+            "label": label,
+            "kind": kind,
+            "detail": detail,
+            "documentation": docs,
+            "insertText": label,
+        }));
+    }
     for fam in families() {
         out.push(json!({
             "label": fam,
@@ -281,9 +368,18 @@ pub fn completions_at(src: &str, line: usize, character: usize) -> Vec<Value> {
 
 pub fn hover_at(src: &str, line: usize, character: usize) -> String {
     let offset = position_to_offset(src, line, character);
+    if let Some(stage_hover) = stage6_hover_at(src, offset) {
+        return stage_hover;
+    }
     let token = ident_path_at(src, offset);
     if token.is_empty() {
         return "**VibeScript** (`vibe-0.1`)\n\nWorkshop dialect: `using Family;` then `Family.method(...)`. Modal verbs stay terms unless the engine family is leased.".into();
+    }
+    let clean_token = token.trim_end_matches(':');
+    for (sym, _, detail, docs) in PUPPETEER_SYMBOLS {
+        if *sym == token || *sym == clean_token {
+            return format!("**`{sym}`**\n\n{detail}\n\n{docs}");
+        }
     }
     if let Some(id) = canonical_id(&token) {
         let lease = family_of(id)
@@ -306,11 +402,29 @@ pub fn hover_at(src: &str, line: usize, character: usize) -> String {
         return ext_hover;
     }
     for (kw, detail) in KEYWORDS {
-        if *kw == token {
+        if *kw == token || *kw == clean_token {
             return format!("**`{kw}`**\n\n{detail}");
         }
     }
     format!("**`{token}`**\n\n{}", describe(&token))
+}
+
+fn stage6_hover_at(src: &str, offset: usize) -> Option<String> {
+    const TAG: &str = "STAGE-6:ACTUATE";
+    let mut cursor = 0usize;
+    while let Some(rel) = src[cursor..].find(TAG) {
+        let start = cursor + rel;
+        let end = start + TAG.len();
+        if offset >= start && offset <= end {
+            for (sym, _, detail, docs) in PUPPETEER_SYMBOLS {
+                if *sym == TAG {
+                    return Some(format!("**`{sym}`**\n\n{detail}\n\n{docs}"));
+                }
+            }
+        }
+        cursor = end;
+    }
+    None
 }
 
 pub fn workspace_edit_for_fix(uri: &str, diagnostic: &Value, src: &str) -> Option<Value> {
@@ -655,5 +769,49 @@ mod tests {
                 && ext_hover.contains("Contract SHA-256"),
             "{ext_hover}"
         );
+    }
+
+    #[test]
+    fn puppeteer_completions_and_hover_docs() {
+        let items = completions_at("", 0, 0);
+        let labels: Vec<String> = items
+            .iter()
+            .filter_map(|v| v.get("label").and_then(|l| l.as_str()).map(str::to_string))
+            .collect();
+        for expected in [
+            "direction",
+            "aura",
+            "pulse",
+            "cohort",
+            "wind_field",
+            "InstructiveDirectionEnvelope",
+            "StructuralCohortSelector",
+            "CorrelatedWindField",
+            "diameter_min_m",
+            "diameter_max_m",
+            "matter_id",
+            "cohort_id",
+            "cohort_envelope_actuate",
+            "STAGE-6:ACTUATE",
+        ] {
+            assert!(
+                labels.iter().any(|l| l == expected),
+                "expected completion '{expected}' in {labels:?}"
+            );
+        }
+
+        assert!(hover_at("direction aura breeze {}", 0, 2).contains("InstructiveDirectionEnvelope"));
+        assert!(hover_at("direction aura breeze {}", 0, 11).contains("DirectionMode::Aura"));
+        assert!(hover_at("direction pulse gust {}", 0, 11).contains("DirectionMode::Pulse"));
+        assert!(hover_at("cohort branches {}", 0, 2).contains("CohortDescriptor"));
+        assert!(hover_at("wind_field valley {}", 0, 4).contains("FluidPressureField"));
+        assert!(hover_at("InstructiveDirectionEnvelope", 0, 5).contains("64 B"));
+        assert!(hover_at("StructuralCohortSelector", 0, 5).contains("32 B"));
+        assert!(hover_at("CorrelatedWindField", 0, 5).contains("48 B"));
+        assert!(hover_at("diameter_min_m: 0.015", 0, 4).contains("metres"));
+        assert!(hover_at("diameter_max_m: 0.060", 0, 4).contains("diameter_min_m"));
+        assert!(hover_at("matter_id: 7", 0, 3).contains("Matter64Record"));
+        assert!(hover_at("cohort_id: 3", 0, 3).contains("0xFFFF_FFFF"));
+        assert!(hover_at("// STAGE-6:ACTUATE cohort actuation", 0, 6).contains("cohort_envelope_actuate"));
     }
 }

@@ -1,6 +1,7 @@
 //! LSP server implementation — JSON-RPC over stdin/stdout (P1.3).
 
 use crate::catalog_intel::{completions_at, hover_at, workspace_edit_for_fix};
+use crate::nomenclature_diag::diagnostics as nomenclature_diagnostics;
 use crate::target_capabilities::{diagnostics as target_diagnostics, TargetProfile};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -120,6 +121,7 @@ pub fn get_diagnostics_for_target(src: &str, target: TargetProfile) -> Vec<Value
     let mut diagnostics = Vec::new();
     if report.valid {
         diagnostics.extend(target_diagnostics(src, target));
+        diagnostics.extend(nomenclature_diagnostics(src));
         return diagnostics;
     } else if report.errors.is_empty() {
         if let Some(err) = report.error {
@@ -134,6 +136,7 @@ pub fn get_diagnostics_for_target(src: &str, target: TargetProfile) -> Vec<Value
         );
     }
     diagnostics.extend(target_diagnostics(src, target));
+    diagnostics.extend(nomenclature_diagnostics(src));
     diagnostics
 }
 
@@ -624,5 +627,34 @@ mod tests {
         let mut reader = BufReader::new(Cursor::new(b""));
         let result = read_message(&mut reader).unwrap();
         assert!(result.is_none());
+    }
+
+    #[test]
+    fn puppeteer_declarations_validate_and_nomenclature_warns() {
+        let clean = r#"
+            cohort canopy_branches {
+                cohort_id: 2,
+                diameter_min_m: 0.015,
+                diameter_max_m: 0.060,
+                matter_id: 4,
+                wind_coupled: true,
+            }
+            direction aura ridge_breeze {
+                origin: [0.0, 12.0, 0.0],
+                influence_radius: 40.0,
+                target_cohort_id: canopy_branches,
+            }
+        "#;
+        let clean_diags = get_diagnostics(clean);
+        assert!(clean_diags.is_empty(), "expected clean diagnostics, got {clean_diags:?}");
+
+        let flagged = format!(
+            "// Legacy 3D asset in a 3D scene (Living Form / Living World / Trueform / {})\nconst x = 1;\n",
+            concat!("sover", "eign")
+        );
+        let diags = get_diagnostics(&flagged);
+        assert_eq!(diags.len(), 6, "expected 6 warning diagnostics, got {diags:?}");
+        assert!(diags.iter().all(|d| d["severity"] == 2));
+        assert!(diags.iter().all(|d| d["source"] == "vibe-nomenclature"));
     }
 }

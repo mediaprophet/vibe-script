@@ -378,7 +378,10 @@ mod tests {
         for p in vibe::extension_registry::ExtensionRegistry::with_builtin_providers().iter_providers() { verify_provider_sdk_conformance(p).expect("all 11 built-in Etalon & Qualia providers must pass SDK conformance"); }
         let all_cat = export_all_builtin_providers().expect("export all 11 built-in providers");
         assert_eq!(all_cat["catalog"]["provider_count"], 11);
-        assert_eq!(all_cat["catalog"]["qudt_units"].as_array().unwrap().len(), 14);
+        assert_eq!(
+            all_cat["catalog"]["qudt_units"].as_array().unwrap().len(),
+            vibescript_abi::qudt_units::QUDT_UNITS.len()
+        );
     }
 
     #[test]

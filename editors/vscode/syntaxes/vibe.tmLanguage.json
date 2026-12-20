@@ -43,7 +43,7 @@
       "patterns": [
         {
           "name": "keyword.control.vibe",
-          "match": "\\b(if|else|for|in|while|match|return|yield|let|mut|fn|on|using|requires|import|as|prefix|locale|module|pure|effect|hot|cold|async|cell|present|bind|resolve|law|when|material|field|enum|transaction)\\b"
+          "match": "\\b(if|else|for|in|while|match|return|yield|let|mut|fn|on|using|requires|import|as|prefix|locale|module|pure|effect|hot|cold|async|cell|present|bind|resolve|law|when|material|field|enum|transaction|direction|aura|pulse|cohort|wind_field)\\b"
         },
         {
           "name": "keyword.operator.word.vibe",
@@ -57,7 +57,7 @@
     },
     "types": {
       "name": "storage.type.vibe",
-      "match": "\\b(i32|u32|i64|u64|f32|f64|bool|str|string|Decimal|Iri|Quin|QuinRef|Result|Receipt|List|Record|Option)\\b"
+      "match": "\\b(i32|u32|i64|u64|f32|f64|bool|str|string|Decimal|Iri|Quin|QuinRef|Result|Receipt|List|Record|Option|InstructiveDirectionEnvelope|StructuralCohortSelector|CorrelatedWindField|CohortDescriptor|FluidPressureField)\\b"
     },
     "prefixed": {
       "name": "entity.name.iri.prefixed.vibe",

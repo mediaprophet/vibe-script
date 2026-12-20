@@ -3,6 +3,19 @@
 version = 4
 
 [[package]]
+name = "anvil-core"
+version = "0.1.0"
+source = "git+https://github.com/mediaprophet/anvil.git?rev=1280ad7640b85444279f9ce16eb7c94c6635b820#1280ad7640b85444279f9ce16eb7c94c6635b820"
+
+[[package]]
+name = "anvil-gpu"
+version = "0.1.0"
+source = "git+https://github.com/mediaprophet/anvil.git?rev=1280ad7640b85444279f9ce16eb7c94c6635b820#1280ad7640b85444279f9ce16eb7c94c6635b820"
+dependencies = [
+ "anvil-core",
+]
+
+[[package]]
 name = "arrayvec"
 version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -129,7 +142,7 @@ dependencies = [
 [[package]]
 name = "etalon-nquin"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=6cd865f449171b261122cc8e4bffd2225c5143d5#6cd865f449171b261122cc8e4bffd2225c5143d5"
 dependencies = [
  "bytemuck",
  "log",
@@ -139,22 +152,22 @@ dependencies = [
 [[package]]
 name = "etalon-resources"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=6cd865f449171b261122cc8e4bffd2225c5143d5#6cd865f449171b261122cc8e4bffd2225c5143d5"
 
 [[package]]
 name = "etalon-sense-core"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=6cd865f449171b261122cc8e4bffd2225c5143d5#6cd865f449171b261122cc8e4bffd2225c5143d5"
 
 [[package]]
 name = "etalon-signal"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=6cd865f449171b261122cc8e4bffd2225c5143d5#6cd865f449171b261122cc8e4bffd2225c5143d5"
 
 [[package]]
 name = "etalon-vibe"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=6cd865f449171b261122cc8e4bffd2225c5143d5#6cd865f449171b261122cc8e4bffd2225c5143d5"
 dependencies = [
  "etalon-nquin",
  "etalon-resources",
@@ -167,8 +180,9 @@ dependencies = [
 [[package]]
 name = "etalon-wgsl-forge"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea#c8e5e6ad6c983bb93fe8523df65eaca710f9b4ea"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=6cd865f449171b261122cc8e4bffd2225c5143d5#6cd865f449171b261122cc8e4bffd2225c5143d5"
 dependencies = [
+ "anvil-gpu",
  "blake3",
  "bytemuck",
  "etalon-signal",

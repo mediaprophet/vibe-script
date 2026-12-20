@@ -5,6 +5,7 @@
 //! diagnostics by parsing with vibe.
 
 mod catalog_intel;
+mod nomenclature_diag;
 mod server;
 mod target_capabilities;
 

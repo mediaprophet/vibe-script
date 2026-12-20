@@ -17,6 +17,7 @@ fn discovery_request_returns_actual_manifest_without_executable_claims() {
     let response_cat=read_message(&mut BufReader::new(Cursor::new(output_cat))).unwrap().unwrap();
     let v_cat:serde_json::Value=serde_json::from_str(&response_cat).unwrap();
     assert_eq!(v_cat["id"],10);
+    assert_eq!(v_cat["result"],vibe_tooling::export_all_builtin_providers().unwrap());
     assert_eq!(v_cat["result"]["catalog"]["provider_count"],11);
-    assert_eq!(v_cat["result"]["catalog"]["qudt_units"].as_array().unwrap().len(),14);
+    assert!(v_cat["result"]["catalog"]["qudt_units"].as_array().unwrap().len() >= 14);
 }
