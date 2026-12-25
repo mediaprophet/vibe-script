@@ -9,9 +9,9 @@ pub fn hex(bytes: &[u8]) -> String {
 }
 
 /// Tooling schema v1: unsigned 64-bit quantities use fixed-width lowercase hex strings.
-pub const MAX_MANIFEST_BYTES: usize = 8_388_608;
+pub const MAX_MANIFEST_BYTES: usize = 16_777_216;
 pub const MAX_JSON_DEPTH: usize = 16;
-pub const MAX_DESCRIPTOR_ITEMS: usize = 16_384;
+pub const MAX_DESCRIPTOR_ITEMS: usize = 32_768;
 pub const MAX_TEXT_BYTES: usize = 8_192;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportError { TooManyItems, TextTooLong, TooDeep, ByteBudgetExceeded }
@@ -385,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    fn sdk_conformance_exports_432_morphism_1296_nquin_scale_provider_and_rejects_overflow() {
+    fn sdk_conformance_exports_1186_morphism_3558_nquin_scale_provider_and_rejects_overflow() {
         use vibescript_abi::{
             BorrowedSliceView, CallerOutputSlice, DeterminismGuarantee, EffectSet, FuncDescriptor,
             NQuin48, ParamSpec, PrimitiveKind, ProviderDescriptor, ResourceEnvelope,
@@ -393,8 +393,8 @@ mod tests {
             VibeTrap,
         };
 
-        const SUB_COUNT: usize = 58;
-        const FUNC_COUNT: usize = 432;
+        const SUB_COUNT: usize = 84;
+        const FUNC_COUNT: usize = 1186;
         const QUIN_COUNT: usize = FUNC_COUNT * 3;
         const PARAMS: &[ParamSpec] = &[ParamSpec::slice("input", PrimitiveKind::F64, 1, 16)];
 
@@ -403,8 +403,8 @@ mod tests {
         let mut global_idx: u32 = 0;
 
         for sub_idx in 0..SUB_COUNT {
-            // Distribute 432 functions across 58 sub-namespaces: 26 * 8 + 32 * 7 = 432.
-            let funcs_in_sub = if sub_idx < 26 { 8 } else { 7 };
+            // Distribute 1,186 functions across 84 sub-namespaces: 10 * 15 + 74 * 14 = 1,186.
+            let funcs_in_sub = if sub_idx < 10 { 15 } else { 14 };
             let sub_name: &'static str = Box::leak(format!("ns_{sub_idx:02}").into_boxed_str());
             let mut funcs = Vec::with_capacity(funcs_in_sub);
 
@@ -502,9 +502,9 @@ mod tests {
         };
 
         let verified = verify_provider_sdk_conformance(&provider)
-            .expect("432-morphism / 1296-NQuin48 provider must pass SDK conformance");
+            .expect("1186-morphism / 3558-NQuin48 provider must pass SDK conformance");
         let exported =
-            export(&provider).expect("432-morphism / 1296-NQuin48 provider must export cleanly");
+            export(&provider).expect("1186-morphism / 3558-NQuin48 provider must export cleanly");
         assert_eq!(verified, exported);
 
         let exported_subs = exported["manifest"]["provider"]["sub_namespaces"]

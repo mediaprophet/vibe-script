@@ -38,9 +38,9 @@
       {
         "name": "add_f64_slices",
         "kind": "fn",
-        "doc": "Elementwise `out[i] = a[i] + b[i]`. AVX-512 when present; else scalar.",
+        "doc": "Elementwise `out[i] = a[i] + b[i]` with cross-ISA SIMD dispatch (`avx512f`,\n`avx2`, `sse2` on `x86_64`; NEON on `aarch64`; `simd128` on `wasm32`) and scalar tail.",
         "file": "accel.rs",
-        "line": 43,
+        "line": 52,
         "signature": "pub fn add_f64_slices(a: &[f64], b: &[f64], out: &mut [f64]) {"
       }
     ]
@@ -66,11 +66,19 @@
         "signature": "pub mod families;"
       },
       {
-        "name": "pga",
+        "name": "legacy_compat",
         "kind": "module",
         "doc": "",
         "file": "mod.rs",
         "line": 9,
+        "signature": "pub mod legacy_compat;"
+      },
+      {
+        "name": "pga",
+        "kind": "module",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 10,
         "signature": "pub mod pga;"
       },
       {
@@ -78,7 +86,7 @@
         "kind": "module",
         "doc": "",
         "file": "mod.rs",
-        "line": 10,
+        "line": 11,
         "signature": "pub mod presets;"
       },
       {
@@ -86,7 +94,7 @@
         "kind": "module",
         "doc": "",
         "file": "mod.rs",
-        "line": 11,
+        "line": 12,
         "signature": "pub mod spring;"
       },
       {
@@ -94,7 +102,7 @@
         "kind": "module",
         "doc": "",
         "file": "mod.rs",
-        "line": 12,
+        "line": 13,
         "signature": "pub mod squad;"
       },
       {
@@ -102,7 +110,7 @@
         "kind": "use",
         "doc": "",
         "file": "mod.rs",
-        "line": 14,
+        "line": 15,
         "signature": "pub use curves::{CubicBezier, EasingCurve};"
       },
       {
@@ -110,7 +118,7 @@
         "kind": "use",
         "doc": "",
         "file": "mod.rs",
-        "line": 15,
+        "line": 16,
         "signature": "pub use pga::{Motor, MotorBivector};"
       },
       {
@@ -118,7 +126,7 @@
         "kind": "use",
         "doc": "",
         "file": "mod.rs",
-        "line": 16,
+        "line": 17,
         "signature": "pub use presets::{"
       },
       {
@@ -126,7 +134,7 @@
         "kind": "use",
         "doc": "",
         "file": "mod.rs",
-        "line": 19,
+        "line": 21,
         "signature": "pub use spring::{SpringConfig, SpringState1D, SpringState3D};"
       },
       {
@@ -134,7 +142,7 @@
         "kind": "use",
         "doc": "",
         "file": "mod.rs",
-        "line": 20,
+        "line": 22,
         "signature": "pub use squad::Quat;"
       }
     ]
@@ -455,15 +463,53 @@
   },
   {
     "name": "animation::families::timeline",
-    "doc": "Multi-Track Timelines Animation Family (Polymetric phase, Spline keyframes, Cascades).",
+    "doc": "Multi-Track Timelines & `STAGE-6:ACTUATE` Cohort/Envelope Actuation Family.",
     "items": [
+      {
+        "name": "DEFAULT_STAGE6_ACTUATE_PRESET",
+        "kind": "const",
+        "doc": "Default `STAGE-6:ACTUATE` actuation preset driven by hierarchical cohort envelopes.",
+        "file": "timeline.rs",
+        "line": 9,
+        "signature": "pub const DEFAULT_STAGE6_ACTUATE_PRESET: &str = \"cohort_envelope_actuate\""
+      },
       {
         "name": "eval",
         "kind": "fn",
-        "doc": "Evaluates the families family.",
+        "doc": "Evaluates the multi-track timeline / cohort actuation family.",
         "file": "timeline.rs",
-        "line": 8,
+        "line": 12,
         "signature": "pub fn eval(preset: &str, t: f64) -> AnimationSample {"
+      }
+    ]
+  },
+  {
+    "name": "animation::legacy_compat",
+    "doc": "Explicit Legacy-Compatibility Animation Evaluators.\n\nTraditional CG keyframe-spline blending (`keyframe_blend`) is decoupled from\nthe primary `STAGE-6:ACTUATE` cohort/envelope actuation pipeline in\n[`crate::animation::families::timeline`]. Callers that explicitly request\n`\"keyframe_blend\"` for historical compatibility route through this module;\nnew VibeScript weaves should declare first-class `direction aura|pulse`\nenvelopes and `cohort` selectors (`cohort_envelope_actuate`).",
+    "items": [
+      {
+        "name": "LEGACY_KEYFRAME_BLEND_PRESET",
+        "kind": "const",
+        "doc": "Legacy preset identifier retained strictly for explicit backward compatibility.",
+        "file": "legacy_compat.rs",
+        "line": 15,
+        "signature": "pub const LEGACY_KEYFRAME_BLEND_PRESET: &str = \"keyframe_blend\""
+      },
+      {
+        "name": "eval_legacy_keyframe_blend",
+        "kind": "fn",
+        "doc": "Evaluate the legacy Hermite/cubic multi-channel keyframe spline blend at `t` (seconds).",
+        "file": "legacy_compat.rs",
+        "line": 18,
+        "signature": "pub fn eval_legacy_keyframe_blend(t: f64) -> AnimationSample {"
+      },
+      {
+        "name": "eval_legacy_preset",
+        "kind": "fn",
+        "doc": "Dispatch an explicit legacy-compatibility preset name if recognized.",
+        "file": "legacy_compat.rs",
+        "line": 34,
+        "signature": "pub fn eval_legacy_preset(preset: &str, t: f64) -> Option<AnimationSample> {"
       }
     ]
   },
@@ -582,11 +628,19 @@
     "doc": "The 10-Family Animation Presets Catalog for VibeScript (Zero-Heap).\n\nProvides canonical animation templates across:\n1. Spatial Kinematics\n2. Dynamics & Material Physics\n3. Mesh & Topology\n4. Thermodynamic Phase\n5. Optics & Spectral Waves\n6. Acoustic Synthesis\n7. Multi-Track Timelines\n8. HUD & UI Glassmorphism\n9. Sensory Outbound Haptics\n10. Generative Stochastic Fields",
     "items": [
       {
+        "name": "DEFAULT_TIMELINE_ACTUATE_PRESET",
+        "kind": "const",
+        "doc": "Default `STAGE-6:ACTUATE` timeline actuation preset (replaces legacy keyframe blending).",
+        "file": "presets.rs",
+        "line": 19,
+        "signature": "pub const DEFAULT_TIMELINE_ACTUATE_PRESET: &str ="
+      },
+      {
         "name": "AnimationFamily",
         "kind": "enum",
         "doc": "",
         "file": "presets.rs",
-        "line": 20,
+        "line": 24,
         "signature": "pub enum AnimationFamily"
       },
       {
@@ -594,7 +648,7 @@
         "kind": "fn",
         "doc": "Constructs from name.",
         "file": "presets.rs",
-        "line": 35,
+        "line": 39,
         "signature": "pub fn from_name(name: &str) -> Option<Self> {"
       },
       {
@@ -602,7 +656,7 @@
         "kind": "fn",
         "doc": "Name.",
         "file": "presets.rs",
-        "line": 52,
+        "line": 56,
         "signature": "pub fn name(&self) -> &'static str {"
       },
       {
@@ -610,7 +664,7 @@
         "kind": "struct",
         "doc": "",
         "file": "presets.rs",
-        "line": 70,
+        "line": 74,
         "signature": "pub struct AnimationSample"
       },
       {
@@ -618,7 +672,7 @@
         "kind": "struct",
         "doc": "",
         "file": "presets.rs",
-        "line": 92,
+        "line": 96,
         "signature": "pub struct PresetInfo"
       },
       {
@@ -626,7 +680,7 @@
         "kind": "fn",
         "doc": "Return a static list of all available presets across all 10 families.",
         "file": "presets.rs",
-        "line": 99,
+        "line": 103,
         "signature": "pub fn list_all_presets() -> &'static [PresetInfo] {"
       },
       {
@@ -634,7 +688,7 @@
         "kind": "fn",
         "doc": "Evaluate a preset by family name and preset name at time `t` (seconds).",
         "file": "presets.rs",
-        "line": 305,
+        "line": 309,
         "signature": "pub fn evaluate_preset(family: AnimationFamily, preset: &str, t: f64) -> AnimationSample {"
       }
     ]
@@ -948,7 +1002,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 67,
+        "line": 70,
         "signature": "pub struct BindDecl"
       },
       {
@@ -956,7 +1010,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 76,
+        "line": 79,
         "signature": "pub enum BindResolve"
       },
       {
@@ -964,7 +1018,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 84,
+        "line": 87,
         "signature": "pub struct PresentDecl"
       },
       {
@@ -972,7 +1026,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 92,
+        "line": 95,
         "signature": "pub struct CellDecl"
       },
       {
@@ -980,7 +1034,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 102,
+        "line": 105,
         "signature": "pub struct FunctionDecl"
       },
       {
@@ -988,7 +1042,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 114,
+        "line": 117,
         "signature": "pub struct HookDecl"
       },
       {
@@ -996,7 +1050,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 124,
+        "line": 127,
         "signature": "pub struct ConstDecl"
       },
       {
@@ -1004,7 +1058,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 142,
+        "line": 145,
         "signature": "pub struct EnumDecl"
       },
       {
@@ -1012,7 +1066,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 150,
+        "line": 153,
         "signature": "pub struct EnumVariant"
       },
       {
@@ -1020,7 +1074,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 166,
+        "line": 169,
         "signature": "pub struct FieldDecl"
       },
       {
@@ -1028,7 +1082,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 184,
+        "line": 187,
         "signature": "pub enum FieldSupport"
       },
       {
@@ -1036,7 +1090,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 203,
+        "line": 206,
         "signature": "pub enum FieldRepresentation"
       },
       {
@@ -1044,7 +1098,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 230,
+        "line": 233,
         "signature": "pub struct MaterialDecl"
       },
       {
@@ -1052,15 +1106,47 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 247,
+        "line": 250,
         "signature": "pub struct LawDecl"
+      },
+      {
+        "name": "DirectionModeAst",
+        "kind": "enum",
+        "doc": "",
+        "file": "ast.rs",
+        "line": 261,
+        "signature": "pub enum DirectionModeAst"
+      },
+      {
+        "name": "DirectionDecl",
+        "kind": "struct",
+        "doc": "",
+        "file": "ast.rs",
+        "line": 268,
+        "signature": "pub struct DirectionDecl"
+      },
+      {
+        "name": "CohortDecl",
+        "kind": "struct",
+        "doc": "",
+        "file": "ast.rs",
+        "line": 277,
+        "signature": "pub struct CohortDecl"
+      },
+      {
+        "name": "WindFieldDecl",
+        "kind": "struct",
+        "doc": "",
+        "file": "ast.rs",
+        "line": 285,
+        "signature": "pub struct WindFieldDecl"
       },
       {
         "name": "EffectClass",
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 257,
+        "line": 292,
         "signature": "pub enum EffectClass"
       },
       {
@@ -1068,7 +1154,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 266,
+        "line": 301,
         "signature": "pub struct Param"
       },
       {
@@ -1076,7 +1162,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 273,
+        "line": 308,
         "signature": "pub struct NamedArg"
       },
       {
@@ -1084,7 +1170,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 280,
+        "line": 315,
         "signature": "pub struct Block"
       },
       {
@@ -1092,7 +1178,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 286,
+        "line": 321,
         "signature": "pub enum Stmt"
       },
       {
@@ -1100,7 +1186,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 353,
+        "line": 388,
         "signature": "pub struct MatchArm"
       },
       {
@@ -1108,7 +1194,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 360,
+        "line": 395,
         "signature": "pub enum ArmBody"
       },
       {
@@ -1116,7 +1202,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 366,
+        "line": 401,
         "signature": "pub enum Pattern"
       },
       {
@@ -1124,7 +1210,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 391,
+        "line": 426,
         "signature": "pub struct Expr"
       },
       {
@@ -1132,7 +1218,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 397,
+        "line": 432,
         "signature": "pub enum ExprKind"
       },
       {
@@ -1140,7 +1226,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 483,
+        "line": 518,
         "signature": "pub enum ModalKind"
       },
       {
@@ -1148,7 +1234,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 498,
+        "line": 533,
         "signature": "pub enum Arg"
       },
       {
@@ -1156,7 +1242,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 504,
+        "line": 539,
         "signature": "pub enum BinOp"
       },
       {
@@ -1164,7 +1250,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 521,
+        "line": 556,
         "signature": "pub enum UnOp"
       },
       {
@@ -1172,7 +1258,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 528,
+        "line": 563,
         "signature": "pub enum Literal"
       },
       {
@@ -1180,7 +1266,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 541,
+        "line": 576,
         "signature": "pub struct ColorLit"
       },
       {
@@ -1188,7 +1274,7 @@
         "kind": "struct",
         "doc": "",
         "file": "ast.rs",
-        "line": 549,
+        "line": 584,
         "signature": "pub struct TypeExpr"
       },
       {
@@ -1196,7 +1282,7 @@
         "kind": "enum",
         "doc": "",
         "file": "ast.rs",
-        "line": 556,
+        "line": 591,
         "signature": "pub enum Name"
       },
       {
@@ -1204,7 +1290,7 @@
         "kind": "fn",
         "doc": "Identifier name.",
         "file": "ast.rs",
-        "line": 563,
+        "line": 598,
         "signature": "pub fn ident_name(&self) -> Option<&str> {"
       },
       {
@@ -1212,7 +1298,7 @@
         "kind": "fn",
         "doc": "Span.",
         "file": "ast.rs",
-        "line": 573,
+        "line": 608,
         "signature": "pub fn span(&self) -> Span {"
       }
     ]
@@ -1249,7 +1335,7 @@
   },
   {
     "name": "ast_query",
-    "doc": "Structural AST Query Engine — plan §7.3 A4.\n\nAn S-expression query engine that enforces static architectural policies\non VibeScript ASTs. Policies are expressed as query patterns that match\prisminst AST structure, with violations reported as diagnostics.\n\n## Built-in policies\n\n- `mandatory-take`: for-loops over graph queries must have a `take:` limit\n- `forbidden-call`: certain function calls are forbidden (e.g. raw I/O)\n- `required-capability`: functions with effects must declare required capabilities\n- `no-raw-quin`: raw Quin overlay literals are forbidden (already enforced by lexer)\n- `tick-no-external`: `on tick` hooks must not perform external effects\n\n## S-expression query language\n\nQueries are S-expressions that match AST patterns:\n\n```text\n(for :no-take)           ;; matches for-loops without a take: limit\n(call :name \"foo\")       ;; matches calls to function \"foo\"\n(effect :class External) ;; matches effect statements with External class\n(hook :path \"tick\")      ;; matches on tick hooks\n```",
+    "doc": "Structural AST Query Engine — plan §7.3 A4.\n\nAn S-expression query engine that enforces static architectural policies\non VibeScript ASTs. Policies are expressed as query patterns that match\nagainst AST structure, with violations reported as diagnostics.\n\n## Built-in policies\n\n- `mandatory-take`: for-loops over graph queries must have a `take:` limit\n- `forbidden-call`: certain function calls are forbidden (e.g. raw I/O)\n- `required-capability`: functions with effects must declare required capabilities\n- `no-raw-quin`: raw Quin overlay literals are forbidden (already enforced by lexer)\n- `tick-no-external`: `on tick` hooks must not perform external effects\n\n## S-expression query language\n\nQueries are S-expressions that match AST patterns:\n\n```text\n(for :no-take)           ;; matches for-loops without a take: limit\n(call :name \"foo\")       ;; matches calls to function \"foo\"\n(effect :class External) ;; matches effect statements with External class\n(hook :path \"tick\")      ;; matches on tick hooks\n```",
     "items": [
       {
         "name": "PolicyViolation",
@@ -1352,7 +1438,7 @@
         "kind": "fn",
         "doc": "Check if a function has a budget.",
         "file": "ast_query.rs",
-        "line": 657,
+        "line": 672,
         "signature": "pub fn function_has_budget(f: &FunctionDecl) -> bool {"
       },
       {
@@ -1360,7 +1446,7 @@
         "kind": "fn",
         "doc": "Check if a hook has a budget.",
         "file": "ast_query.rs",
-        "line": 662,
+        "line": 677,
         "signature": "pub fn hook_has_budget(h: &HookDecl) -> bool {"
       },
       {
@@ -1368,7 +1454,7 @@
         "kind": "fn",
         "doc": "Run all built-in policies against a program.\nReturns a list of violations. If empty, the program passes all policies.",
         "file": "ast_query.rs",
-        "line": 670,
+        "line": 685,
         "signature": "pub fn check_policies(program: &Program) -> Vec<PolicyViolation> {"
       },
       {
@@ -1376,7 +1462,7 @@
         "kind": "fn",
         "doc": "Run a custom set of policy queries against a program.",
         "file": "ast_query.rs",
-        "line": 676,
+        "line": 691,
         "signature": "pub fn check_custom_policies("
       }
     ]
@@ -1703,7 +1789,7 @@
         "kind": "fn",
         "doc": "Compile a full `Program` AST into a `Chunk`.",
         "file": "compiler.rs",
-        "line": 1318,
+        "line": 1321,
         "signature": "pub fn compile(program: &Program) -> Result<Chunk, CompileError> {"
       },
       {
@@ -1711,7 +1797,7 @@
         "kind": "fn",
         "doc": "Compile a single expression (for cell bodies) into a `Chunk`.\nThe chunk's preamble evaluates the expression and returns it.",
         "file": "compiler.rs",
-        "line": 1329,
+        "line": 1332,
         "signature": "pub fn compile_expr(expr: &Expr) -> Result<Chunk, CompileError> {"
       }
     ]
@@ -6464,7 +6550,7 @@
         "kind": "fn",
         "doc": "Decompile a statement block.",
         "file": "decompiler.rs",
-        "line": 282,
+        "line": 313,
         "signature": "pub fn decompile_block(out: &mut String, block: &Block, indent: usize, opts: &DecompileOptions) {"
       },
       {
@@ -6472,7 +6558,7 @@
         "kind": "fn",
         "doc": "Decompile a single statement.",
         "file": "decompiler.rs",
-        "line": 299,
+        "line": 330,
         "signature": "pub fn decompile_stmt(out: &mut String, stmt: &Stmt, indent: usize, opts: &DecompileOptions) {"
       },
       {
@@ -6480,7 +6566,7 @@
         "kind": "fn",
         "doc": "Decompile an expression.",
         "file": "decompiler.rs",
-        "line": 498,
+        "line": 529,
         "signature": "pub fn decompile_expr(out: &mut String, expr: &Expr) {"
       },
       {
@@ -6488,7 +6574,7 @@
         "kind": "fn",
         "doc": "Decompile a pattern.",
         "file": "decompiler.rs",
-        "line": 784,
+        "line": 815,
         "signature": "pub fn decompile_pattern(out: &mut String, pat: &Pattern) {"
       },
       {
@@ -6496,7 +6582,7 @@
         "kind": "fn",
         "doc": "Decompile a type expression.",
         "file": "decompiler.rs",
-        "line": 890,
+        "line": 921,
         "signature": "pub fn decompile_type_expr(ty: &TypeExpr) -> String {"
       },
       {
@@ -6504,7 +6590,7 @@
         "kind": "fn",
         "doc": "Decompile a raw Bytecode Chunk into symbolic disassembly.",
         "file": "decompiler.rs",
-        "line": 908,
+        "line": 939,
         "signature": "pub fn decompile_chunk(chunk: &Chunk) -> String {"
       }
     ]
@@ -6870,11 +6956,27 @@
         "signature": "pub use crate::check::fabric_guard::FabricSuggestedFix;"
       },
       {
+        "name": "{",
+        "kind": "use",
+        "doc": "",
+        "file": "diagnose.rs",
+        "line": 8,
+        "signature": "pub use crate::puppeteer::nomenclature::{"
+      },
+      {
+        "name": "diagnose_nomenclature_diagnostics",
+        "kind": "fn",
+        "doc": "Convert nomenclature warnings into standard VibeScript [`Diagnostic`] records (`E500`).",
+        "file": "diagnose.rs",
+        "line": 13,
+        "signature": "pub fn diagnose_nomenclature_diagnostics(src: &str) -> Vec<Diagnostic> {"
+      },
+      {
         "name": "DiagnoseReport",
         "kind": "struct",
         "doc": "",
         "file": "diagnose.rs",
-        "line": 11,
+        "line": 22,
         "signature": "pub struct DiagnoseReport"
       },
       {
@@ -6882,7 +6984,7 @@
         "kind": "fn",
         "doc": "Converts to json.",
         "file": "diagnose.rs",
-        "line": 22,
+        "line": 33,
         "signature": "pub fn to_json(&self) -> String {"
       },
       {
@@ -6890,7 +6992,7 @@
         "kind": "fn",
         "doc": "Helper to detect if a diagnostic represents a contradiction or semantic conflict\n(e.g. conflicting types, conflicting graph assertions, forbidden effect in pure cell).",
         "file": "diagnose.rs",
-        "line": 55,
+        "line": 66,
         "signature": "pub fn is_contradiction(diag: &Diagnostic) -> bool {"
       },
       {
@@ -6898,7 +7000,7 @@
         "kind": "fn",
         "doc": "Parse and type/effect-check. Cells start with `=`. Does not evaluate.\nWhen a contradiction/conflict is detected, attaches evidential annotations (μ = 1.0, λ = 0.0).",
         "file": "diagnose.rs",
-        "line": 69,
+        "line": 80,
         "signature": "pub fn diagnose(src: &str) -> DiagnoseReport {"
       }
     ]
@@ -7052,7 +7154,7 @@
         "kind": "fn",
         "doc": "Populate `env.aliases` from a program's import declarations.\nEach `import \"vibe:0.1/graph\" as g;` maps `g` -> `graph`.\nAlso supports Vibe 0.03 extension namespace IRIs and short aliases (`mech`, `gpu`, `infer`, `qgraph`, `modality`).",
         "file": "mod.rs",
-        "line": 139,
+        "line": 140,
         "signature": "pub fn populate_import_aliases(env: &mut Env, imports: &[ImportDecl]) -> Result<(), Diagnostic> {"
       },
       {
@@ -7060,7 +7162,7 @@
         "kind": "struct",
         "doc": "",
         "file": "mod.rs",
-        "line": 181,
+        "line": 182,
         "signature": "pub struct Engine<'a, H: Host>"
       },
       {
@@ -7068,7 +7170,7 @@
         "kind": "fn",
         "doc": "Workspace remaining.",
         "file": "mod.rs",
-        "line": 222,
+        "line": 223,
         "signature": "pub fn workspace_left(&self) -> u64 {"
       },
       {
@@ -7076,7 +7178,7 @@
         "kind": "fn",
         "doc": "Creates a new `Engine` with all built-in `vibe-0.03` extension providers registered.",
         "file": "mod.rs",
-        "line": 227,
+        "line": 228,
         "signature": "pub fn new(host: &'a mut H, budget: Budget) -> Self {"
       },
       {
@@ -7084,7 +7186,7 @@
         "kind": "fn",
         "doc": "Attach a program so `eval_call` can resolve user-defined functions.",
         "file": "mod.rs",
-        "line": 249,
+        "line": 250,
         "signature": "pub fn with_program(host: &'a mut H, budget: Budget, program: &Program) -> Self {"
       },
       {
@@ -7092,7 +7194,7 @@
         "kind": "fn",
         "doc": "Attach a deontic phase leaser (R2).",
         "file": "mod.rs",
-        "line": 257,
+        "line": 258,
         "signature": "pub fn with_phase_leaser("
       },
       {
@@ -7100,7 +7202,7 @@
         "kind": "fn",
         "doc": "Attach an explicit `ExtensionRegistry`, `CallExecutionContext`, and optional `SentinelPolicyGate` (`Stage S6`).",
         "file": "mod.rs",
-        "line": 268,
+        "line": 269,
         "signature": "pub fn with_extension_governance("
       },
       {
@@ -7108,7 +7210,7 @@
         "kind": "fn",
         "doc": "",
         "file": "mod.rs",
-        "line": 284,
+        "line": 285,
         "signature": "pub fn extension_registry(&self) -> &ExtensionRegistry<'a> {"
       },
       {
@@ -7116,7 +7218,7 @@
         "kind": "fn",
         "doc": "",
         "file": "mod.rs",
-        "line": 290,
+        "line": 291,
         "signature": "pub fn extension_registry_mut(&mut self) -> &mut ExtensionRegistry<'a> {"
       },
       {
@@ -7124,7 +7226,7 @@
         "kind": "fn",
         "doc": "",
         "file": "mod.rs",
-        "line": 296,
+        "line": 297,
         "signature": "pub fn set_extension_governance("
       },
       {
@@ -7132,7 +7234,7 @@
         "kind": "fn",
         "doc": "",
         "file": "mod.rs",
-        "line": 307,
+        "line": 308,
         "signature": "pub fn last_extension_outcome(&self) -> Option<&DispatchOutcome> {"
       },
       {
@@ -7140,7 +7242,7 @@
         "kind": "fn",
         "doc": "",
         "file": "mod.rs",
-        "line": 313,
+        "line": 314,
         "signature": "pub fn active_policy_generation(&self) -> Result<u64, vibescript_abi::VibeTrap> {"
       }
     ]
@@ -7182,7 +7284,7 @@
         "kind": "fn",
         "doc": "Calls a function.",
         "file": "program.rs",
-        "line": 181,
+        "line": 224,
         "signature": "pub fn call_function("
       },
       {
@@ -7190,7 +7292,7 @@
         "kind": "fn",
         "doc": "Dispatch a hook by event path (e.g. `[\"pulse\", \"message\"]` or `[\"tick\"]`).\n\nFinds the first `on <path>(â€¦)` hook in the program whose path matches,\nbinds the supplied argument values to its parameters, and evaluates its\nbody. Returns `Ok(Value::Null)` if no matching hook exists (the host\nmay choose to ignore unhandled events silently).",
         "file": "program.rs",
-        "line": 232,
+        "line": 275,
         "signature": "pub fn call_hook("
       }
     ]
@@ -7659,7 +7761,7 @@
       {
         "name": "prepare_extension_call",
         "kind": "fn",
-        "doc": "Cold-stage resolver (`Stage 2: Prepare`) that binds `(namespace_or_alias, sub_namespace, func_name)`\prisminst `version_req` and `target_profile` into a generational `PreparedCallHandle`.",
+        "doc": "Cold-stage resolver (`Stage 2: Prepare`) that binds `(namespace_or_alias, sub_namespace, func_name)`\nagainst `version_req` and `target_profile` into a generational `PreparedCallHandle`.",
         "file": "prepare.rs",
         "line": 11,
         "signature": "pub fn prepare_extension_call("
@@ -9225,7 +9327,7 @@
         "kind": "const",
         "doc": "",
         "file": "node_kinds.rs",
-        "line": 38,
+        "line": 41,
         "signature": "pub const STMT_KINDS: &[NodeKindDescriptor] = kinds!("
       },
       {
@@ -9233,7 +9335,7 @@
         "kind": "const",
         "doc": "",
         "file": "node_kinds.rs",
-        "line": 54,
+        "line": 57,
         "signature": "pub const PATTERN_KINDS: &[NodeKindDescriptor] = kinds!("
       },
       {
@@ -9241,7 +9343,7 @@
         "kind": "const",
         "doc": "",
         "file": "node_kinds.rs",
-        "line": 68,
+        "line": 71,
         "signature": "pub const EXPR_KINDS: &[NodeKindDescriptor] = kinds!("
       },
       {
@@ -9249,7 +9351,7 @@
         "kind": "const",
         "doc": "",
         "file": "node_kinds.rs",
-        "line": 95,
+        "line": 98,
         "signature": "pub const MODAL_KINDS: &[NodeKindDescriptor] = kinds!("
       },
       {
@@ -9257,7 +9359,7 @@
         "kind": "const",
         "doc": "",
         "file": "node_kinds.rs",
-        "line": 109,
+        "line": 112,
         "signature": "pub const EFFECT_KINDS: &[NodeKindDescriptor] = kinds!("
       },
       {
@@ -9265,7 +9367,7 @@
         "kind": "const",
         "doc": "",
         "file": "node_kinds.rs",
-        "line": 117,
+        "line": 120,
         "signature": "pub const TYPE_KINDS: &[NodeKindDescriptor] = kinds!("
       },
       {
@@ -9273,7 +9375,7 @@
         "kind": "fn",
         "doc": "All kind descriptors flattened for export.",
         "file": "node_kinds.rs",
-        "line": 162,
+        "line": 165,
         "signature": "pub fn all_node_kinds() -> Vec<&'static NodeKindDescriptor> {"
       },
       {
@@ -9281,7 +9383,7 @@
         "kind": "fn",
         "doc": "Kind IRI.",
         "file": "node_kinds.rs",
-        "line": 179,
+        "line": 182,
         "signature": "pub fn kind_iri(d: &NodeKindDescriptor) -> String {"
       }
     ]
@@ -9967,7 +10069,7 @@
         "kind": "fn",
         "doc": "Parses program.",
         "file": "mod.rs",
-        "line": 508,
+        "line": 511,
         "signature": "pub fn parse_program(src: &str) -> Result<Program, Diagnostic> {"
       },
       {
@@ -9975,7 +10077,7 @@
         "kind": "fn",
         "doc": "Parses cell.",
         "file": "mod.rs",
-        "line": 513,
+        "line": 516,
         "signature": "pub fn parse_cell(src: &str) -> Result<Expr, Diagnostic> {"
       }
     ]
@@ -11377,7 +11479,7 @@
         "kind": "enum",
         "doc": "",
         "file": "projectional.rs",
-        "line": 1001,
+        "line": 1032,
         "signature": "pub enum Edit"
       },
       {
@@ -11385,7 +11487,7 @@
         "kind": "fn",
         "doc": "Apply a structural edit to a program, returning a new program.\n\nThis does not modify the original — projectional authoring treats\nthe AST as immutable structure; edits produce new structure.",
         "file": "projectional.rs",
-        "line": 1041,
+        "line": 1072,
         "signature": "pub fn apply_edit(prog: &Program, edit: &Edit) -> Program {"
       },
       {
@@ -11393,7 +11495,7 @@
         "kind": "fn",
         "doc": "Apply a structural edit with bounds and target-kind validation.\nReturns `Err` if the target index is out of range or has an incompatible item kind.",
         "file": "projectional.rs",
-        "line": 1126,
+        "line": 1157,
         "signature": "pub fn try_apply_edit(prog: &Program, edit: &Edit) -> Result<Program, String> {"
       },
       {
@@ -11401,7 +11503,7 @@
         "kind": "fn",
         "doc": "Apply a sequence of edits, producing the final program.",
         "file": "projectional.rs",
-        "line": 1214,
+        "line": 1245,
         "signature": "pub fn apply_edits(prog: &Program, edits: &[Edit]) -> Program {"
       },
       {
@@ -11409,7 +11511,7 @@
         "kind": "fn",
         "doc": "Project a program with trivia preservation.\n\nGiven a CST (program with trivia), the projector interleaves\ncomments and whitespace from the original source into the\nprojected text. This is a best-effort process — structural edits\nmay invalidate original trivia positions.",
         "file": "projectional.rs",
-        "line": 1242,
+        "line": 1273,
         "signature": "pub fn project_with_trivia("
       },
       {
@@ -11417,7 +11519,7 @@
         "kind": "fn",
         "doc": "Helper: build a simple field declaration.",
         "file": "projectional.rs",
-        "line": 1324,
+        "line": 1355,
         "signature": "pub fn make_field("
       },
       {
@@ -11425,7 +11527,7 @@
         "kind": "fn",
         "doc": "Helper: build a simple material declaration.",
         "file": "projectional.rs",
-        "line": 1346,
+        "line": 1377,
         "signature": "pub fn make_material(name: &str, properties: Vec<(&str, Expr)>) -> Item {"
       },
       {
@@ -11433,7 +11535,7 @@
         "kind": "fn",
         "doc": "Helper: build a simple law declaration.",
         "file": "projectional.rs",
-        "line": 1362,
+        "line": 1393,
         "signature": "pub fn make_law(name: &str, condition: Expr, consequence: Expr) -> Item {"
       },
       {
@@ -11441,7 +11543,7 @@
         "kind": "fn",
         "doc": "Helper: build an integer literal expression.",
         "file": "projectional.rs",
-        "line": 1372,
+        "line": 1403,
         "signature": "pub fn make_int(n: i64) -> Expr {"
       },
       {
@@ -11449,7 +11551,7 @@
         "kind": "fn",
         "doc": "Helper: build a float literal expression.",
         "file": "projectional.rs",
-        "line": 1380,
+        "line": 1411,
         "signature": "pub fn make_float(f: f64) -> Expr {"
       },
       {
@@ -11457,7 +11559,7 @@
         "kind": "fn",
         "doc": "Helper: build a string literal expression.",
         "file": "projectional.rs",
-        "line": 1388,
+        "line": 1419,
         "signature": "pub fn make_string(s: &str) -> Expr {"
       },
       {
@@ -11465,7 +11567,7 @@
         "kind": "fn",
         "doc": "Helper: build an identifier expression.",
         "file": "projectional.rs",
-        "line": 1396,
+        "line": 1427,
         "signature": "pub fn make_ident(s: &str) -> Expr {"
       },
       {
@@ -11473,7 +11575,7 @@
         "kind": "fn",
         "doc": "Helper: build a binary expression.",
         "file": "projectional.rs",
-        "line": 1404,
+        "line": 1435,
         "signature": "pub fn make_binary(op: BinOp, left: Expr, right: Expr) -> Expr {"
       },
       {
@@ -11481,7 +11583,7 @@
         "kind": "fn",
         "doc": "Helper: build a call expression.",
         "file": "projectional.rs",
-        "line": 1416,
+        "line": 1447,
         "signature": "pub fn make_call(callee: &str, args: Vec<Expr>) -> Expr {"
       },
       {
@@ -11489,8 +11591,433 @@
         "kind": "fn",
         "doc": "Helper: build a member access expression.",
         "file": "projectional.rs",
-        "line": 1427,
+        "line": 1458,
         "signature": "pub fn make_member(recv: &str, name: &str) -> Expr {"
+      }
+    ]
+  },
+  {
+    "name": "puppeteer",
+    "doc": "Hierarchical \"Puppeteer\" Instructive Direction Envelopes, Structural Cohort\nSelectors, and Correlated Wind Multi-Physics Field ABI & Lowering.\n\nImplements Subsystem 4 (`CohortDescriptor`), Subsystem 5 (`FluidPressureField`),\nand Subsystem 7 (`InstructiveDirectionEnvelope` in `aura` / `pulse` modes) for\nVibeScript (`vibe-0.1`), producing zero-copy binary parcels matching Etalon\nWGSL `std430` storage/uniform buffers byte-for-byte.",
+    "items": [
+      {
+        "name": "abi",
+        "kind": "module",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 9,
+        "signature": "pub mod abi;"
+      },
+      {
+        "name": "lower",
+        "kind": "module",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 10,
+        "signature": "pub mod lower;"
+      },
+      {
+        "name": "lower_direction",
+        "kind": "module",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 11,
+        "signature": "pub mod lower_direction;"
+      },
+      {
+        "name": "nomenclature",
+        "kind": "module",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 12,
+        "signature": "pub mod nomenclature;"
+      },
+      {
+        "name": "value_eval",
+        "kind": "module",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 13,
+        "signature": "pub mod value_eval;"
+      },
+      {
+        "name": "{",
+        "kind": "use",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 17,
+        "signature": "pub use abi::{"
+      },
+      {
+        "name": "PuppeteerBundle}",
+        "kind": "use",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 21,
+        "signature": "pub use lower::{lower_cohort_decl, lower_program, lower_wind_field_decl, PuppeteerBundle};"
+      },
+      {
+        "name": "lower_direction_decl",
+        "kind": "use",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 22,
+        "signature": "pub use lower_direction::lower_direction_decl;"
+      },
+      {
+        "name": "NomenclatureWarning}",
+        "kind": "use",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 23,
+        "signature": "pub use nomenclature::{scan_nomenclature, NomenclatureWarning};"
+      },
+      {
+        "name": "eval_static_expr",
+        "kind": "use",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 24,
+        "signature": "pub use value_eval::eval_static_expr;"
+      },
+      {
+        "name": "compile_puppeteer_program",
+        "kind": "fn",
+        "doc": "Parse, typecheck, and lower a VibeScript program containing Puppeteer\ndeclarations directly into frozen cross-agent ABI structs.",
+        "file": "mod.rs",
+        "line": 32,
+        "signature": "pub fn compile_puppeteer_program(src: &str) -> Result<PuppeteerBundle, Diagnostic> {"
+      }
+    ]
+  },
+  {
+    "name": "puppeteer::abi",
+    "doc": "Frozen Cross-Agent Binary ABI Contracts for Hierarchical \"Puppeteer\"\nInstructive Direction Envelopes, Structural Cohorts, and Correlated Wind Fields.\n\nByte layouts match `V1.9-V1.3-RECONCILIATION-BRIDGE.md` §§6.3–6.4 and\nEtalon WGSL `std430` storage/uniform buffers byte-for-byte.",
+    "items": [
+      {
+        "name": "ALL_COHORTS_MASK",
+        "kind": "const",
+        "doc": "Sentinel cohort mask targeting every addressable structural cohort.",
+        "file": "abi.rs",
+        "line": 10,
+        "signature": "pub const ALL_COHORTS_MASK: u32 = 0xFFFF_FFFF"
+      },
+      {
+        "name": "DirectionMode",
+        "kind": "enum",
+        "doc": "",
+        "file": "abi.rs",
+        "line": 15,
+        "signature": "pub enum DirectionMode"
+      },
+      {
+        "name": "fn",
+        "kind": "const",
+        "doc": "",
+        "file": "abi.rs",
+        "line": 24,
+        "signature": "pub const fn as_u32(self) -> u32 {"
+      },
+      {
+        "name": "fn",
+        "kind": "const",
+        "doc": "",
+        "file": "abi.rs",
+        "line": 28,
+        "signature": "pub const fn from_u32(raw: u32) -> Option<Self> {"
+      },
+      {
+        "name": "fn",
+        "kind": "const",
+        "doc": "",
+        "file": "abi.rs",
+        "line": 36,
+        "signature": "pub const fn as_str(self) -> &'static str {"
+      },
+      {
+        "name": "CohortFlags",
+        "kind": "struct",
+        "doc": "Bitflag constants for `CohortDescriptor::flags`.",
+        "file": "abi.rs",
+        "line": 45,
+        "signature": "pub struct CohortFlags;"
+      },
+      {
+        "name": "WIND_COUPLED",
+        "kind": "const",
+        "doc": "Bit 0: cohort participates in aero-structural wind coupling.",
+        "file": "abi.rs",
+        "line": 49,
+        "signature": "pub const WIND_COUPLED: u32 = 1 << 0"
+      },
+      {
+        "name": "ACOUSTIC_EMITTER",
+        "kind": "const",
+        "doc": "Bit 1: cohort emits mechanical `.qac` acoustic energy.",
+        "file": "abi.rs",
+        "line": 51,
+        "signature": "pub const ACOUSTIC_EMITTER: u32 = 1 << 1"
+      },
+      {
+        "name": "THERMAL_ACTIVE",
+        "kind": "const",
+        "doc": "Bit 2: cohort participates in `.m64` convective/radiative thermal balance.",
+        "file": "abi.rs",
+        "line": 53,
+        "signature": "pub const THERMAL_ACTIVE: u32 = 1 << 2"
+      },
+      {
+        "name": "ALL_DEFINED",
+        "kind": "const",
+        "doc": "Mask of all defined cohort flag bits.",
+        "file": "abi.rs",
+        "line": 55,
+        "signature": "pub const ALL_DEFINED: u32 = Self::WIND_COUPLED | Self::ACOUSTIC_EMITTER | Self::THERMAL_ACTIVE"
+      },
+      {
+        "name": "CohortDescriptor",
+        "kind": "struct",
+        "doc": "",
+        "file": "abi.rs",
+        "line": 61,
+        "signature": "pub struct CohortDescriptor"
+      },
+      {
+        "name": "BYTE_LEN",
+        "kind": "const",
+        "doc": "",
+        "file": "abi.rs",
+        "line": 76,
+        "signature": "pub const BYTE_LEN: usize = 32"
+      },
+      {
+        "name": "as_bytes",
+        "kind": "fn",
+        "doc": "Zero-copy slice view over the frozen 32-byte ABI layout.",
+        "file": "abi.rs",
+        "line": 79,
+        "signature": "pub fn as_bytes(&self) -> &[u8] {"
+      },
+      {
+        "name": "to_bytes",
+        "kind": "fn",
+        "doc": "Serialize into an exact 32-byte little-endian ABI parcel.",
+        "file": "abi.rs",
+        "line": 84,
+        "signature": "pub fn to_bytes(&self) -> [u8; 32] {"
+      },
+      {
+        "name": "from_bytes",
+        "kind": "fn",
+        "doc": "Deserialize from an exact 32-byte ABI parcel.",
+        "file": "abi.rs",
+        "line": 91,
+        "signature": "pub fn from_bytes(bytes: &[u8; 32]) -> Self {"
+      },
+      {
+        "name": "from_slice",
+        "kind": "fn",
+        "doc": "Deserialize from a byte slice if its length equals 32 bytes.",
+        "file": "abi.rs",
+        "line": 96,
+        "signature": "pub fn from_slice(bytes: &[u8]) -> Option<Self> {"
+      },
+      {
+        "name": "FluidPressureField",
+        "kind": "struct",
+        "doc": "",
+        "file": "abi.rs",
+        "line": 105,
+        "signature": "pub struct FluidPressureField"
+      },
+      {
+        "name": "BYTE_LEN",
+        "kind": "const",
+        "doc": "",
+        "file": "abi.rs",
+        "line": 115,
+        "signature": "pub const BYTE_LEN: usize = 48"
+      },
+      {
+        "name": "as_bytes",
+        "kind": "fn",
+        "doc": "Zero-copy slice view over the frozen 48-byte ABI layout.",
+        "file": "abi.rs",
+        "line": 118,
+        "signature": "pub fn as_bytes(&self) -> &[u8] {"
+      },
+      {
+        "name": "to_bytes",
+        "kind": "fn",
+        "doc": "Serialize into an exact 48-byte ABI parcel.",
+        "file": "abi.rs",
+        "line": 123,
+        "signature": "pub fn to_bytes(&self) -> [u8; 48] {"
+      },
+      {
+        "name": "from_bytes",
+        "kind": "fn",
+        "doc": "Deserialize from an exact 48-byte ABI parcel.",
+        "file": "abi.rs",
+        "line": 130,
+        "signature": "pub fn from_bytes(bytes: &[u8; 48]) -> Self {"
+      },
+      {
+        "name": "from_slice",
+        "kind": "fn",
+        "doc": "Deserialize from a byte slice if its length equals 48 bytes.",
+        "file": "abi.rs",
+        "line": 135,
+        "signature": "pub fn from_slice(bytes: &[u8]) -> Option<Self> {"
+      },
+      {
+        "name": "InstructiveDirectionEnvelope",
+        "kind": "struct",
+        "doc": "",
+        "file": "abi.rs",
+        "line": 144,
+        "signature": "pub struct InstructiveDirectionEnvelope"
+      },
+      {
+        "name": "BYTE_LEN",
+        "kind": "const",
+        "doc": "",
+        "file": "abi.rs",
+        "line": 155,
+        "signature": "pub const BYTE_LEN: usize = 64"
+      },
+      {
+        "name": "as_bytes",
+        "kind": "fn",
+        "doc": "Zero-copy slice view over the frozen 64-byte ABI layout.",
+        "file": "abi.rs",
+        "line": 158,
+        "signature": "pub fn as_bytes(&self) -> &[u8] {"
+      },
+      {
+        "name": "to_bytes",
+        "kind": "fn",
+        "doc": "Serialize into an exact 64-byte ABI parcel.",
+        "file": "abi.rs",
+        "line": 163,
+        "signature": "pub fn to_bytes(&self) -> [u8; 64] {"
+      },
+      {
+        "name": "from_bytes",
+        "kind": "fn",
+        "doc": "Deserialize from an exact 64-byte ABI parcel.",
+        "file": "abi.rs",
+        "line": 170,
+        "signature": "pub fn from_bytes(bytes: &[u8; 64]) -> Self {"
+      },
+      {
+        "name": "from_slice",
+        "kind": "fn",
+        "doc": "Deserialize from a byte slice if its length equals 64 bytes.",
+        "file": "abi.rs",
+        "line": 175,
+        "signature": "pub fn from_slice(bytes: &[u8]) -> Option<Self> {"
+      },
+      {
+        "name": "mode",
+        "kind": "fn",
+        "doc": "Decode the actuation mode stored in `cohort_mask_and_flags[1]`.",
+        "file": "abi.rs",
+        "line": 181,
+        "signature": "pub fn mode(&self) -> Option<DirectionMode> {"
+      }
+    ]
+  },
+  {
+    "name": "puppeteer::lower",
+    "doc": "Type-validation and lowering of Puppeteer `cohort` and `wind_field` AST\nitems plus full [`Program`] bundle lowering into frozen cross-agent ABI structs.",
+    "items": [
+      {
+        "name": "PuppeteerBundle",
+        "kind": "struct",
+        "doc": "",
+        "file": "lower.rs",
+        "line": 19,
+        "signature": "pub struct PuppeteerBundle"
+      },
+      {
+        "name": "lower_cohort_decl",
+        "kind": "fn",
+        "doc": "Validate and lower a [`CohortDecl`] into its optional logical `cohort_id` and frozen\n32-byte [`CohortDescriptor`]. When `require_static` is `false` (during typechecking),\ndynamically computed property expressions are allowed through after type/effect walking.",
+        "file": "lower.rs",
+        "line": 29,
+        "signature": "pub fn lower_cohort_decl("
+      },
+      {
+        "name": "lower_wind_field_decl",
+        "kind": "fn",
+        "doc": "Validate and lower a [`WindFieldDecl`] into a frozen 48-byte [`FluidPressureField`].",
+        "file": "lower.rs",
+        "line": 202,
+        "signature": "pub fn lower_wind_field_decl("
+      },
+      {
+        "name": "lower_program",
+        "kind": "fn",
+        "doc": "Lower every Puppeteer declaration in a checked [`Program`] into frozen ABI structs.",
+        "file": "lower.rs",
+        "line": 328,
+        "signature": "pub fn lower_program(program: &Program) -> Result<PuppeteerBundle, Diagnostic> {"
+      }
+    ]
+  },
+  {
+    "name": "puppeteer::lower_direction",
+    "doc": "Validation and ABI lowering for `direction (aura | pulse) <name> { ... }`\ndeclarations into frozen 64-byte [`InstructiveDirectionEnvelope`] parcels.",
+    "items": [
+      {
+        "name": "lower_direction_decl",
+        "kind": "fn",
+        "doc": "Validate and lower a [`DirectionDecl`] into a frozen 64-byte [`InstructiveDirectionEnvelope`].",
+        "file": "lower_direction.rs",
+        "line": 14,
+        "signature": "pub fn lower_direction_decl("
+      }
+    ]
+  },
+  {
+    "name": "puppeteer::nomenclature",
+    "doc": "Anti-dissociative and human-rights nomenclature diagnostics for VibeScript source.\n\nFlags legacy CG terms and prohibited terminology in `.vibe` comments, strings,\nand identifiers, recommending canonical v1.9 QualiaDB / Webizen vocabulary.",
+    "items": [
+      {
+        "name": "NomenclatureWarning",
+        "kind": "struct",
+        "doc": "",
+        "file": "nomenclature.rs",
+        "line": 10,
+        "signature": "pub struct NomenclatureWarning"
+      },
+      {
+        "name": "scan_nomenclature",
+        "kind": "fn",
+        "doc": "Scan raw `.vibe` source text (including comments, strings, and identifiers)\nfor deprecated CG or prohibited nomenclature terms.",
+        "file": "nomenclature.rs",
+        "line": 80,
+        "signature": "pub fn scan_nomenclature(src: &str) -> Vec<NomenclatureWarning> {"
+      }
+    ]
+  },
+  {
+    "name": "puppeteer::tests",
+    "doc": "Unit tests for Puppeteer ABI contracts, VibeScript parsing/checking/lowering,\nnomenclature diagnostics, and legacy `keyframe_blend` decoupling.",
+    "items": []
+  },
+  {
+    "name": "puppeteer::value_eval",
+    "doc": "Constant-expression evaluation and SI scalar/vector conversion helpers\nfor Puppeteer AST lowering (`direction`, `cohort`, `wind_field`).",
+    "items": [
+      {
+        "name": "eval_static_expr",
+        "kind": "fn",
+        "doc": "Evaluate a pure constant expression into a [`Value`] if statically known.",
+        "file": "value_eval.rs",
+        "line": 11,
+        "signature": "pub fn eval_static_expr(expr: &Expr, consts: &HashMap<String, Value>) -> Option<Value> {"
       }
     ]
   },
@@ -12347,11 +12874,19 @@
         "signature": "pub mod projectional;"
       },
       {
-        "name": "quantity",
+        "name": "puppeteer",
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
         "line": 60,
+        "signature": "pub mod puppeteer;"
+      },
+      {
+        "name": "quantity",
+        "kind": "module",
+        "doc": "",
+        "file": "lib.rs",
+        "line": 61,
         "signature": "pub mod quantity;"
       },
       {
@@ -12359,7 +12894,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 61,
+        "line": 62,
         "signature": "pub mod reactive_cell;"
       },
       {
@@ -12367,7 +12902,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 62,
+        "line": 63,
         "signature": "pub mod reflection;"
       },
       {
@@ -12375,7 +12910,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 63,
+        "line": 64,
         "signature": "pub mod replay_clock;"
       },
       {
@@ -12383,7 +12918,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 64,
+        "line": 65,
         "signature": "pub mod sheaf;"
       },
       {
@@ -12391,7 +12926,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 65,
+        "line": 66,
         "signature": "pub mod stdlib_v2;"
       },
       {
@@ -12399,7 +12934,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 66,
+        "line": 67,
         "signature": "pub mod task_scheduler;"
       },
       {
@@ -12407,7 +12942,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 67,
+        "line": 68,
         "signature": "pub mod tick_policy;"
       },
       {
@@ -12415,7 +12950,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 68,
+        "line": 69,
         "signature": "pub mod topology_decl;"
       },
       {
@@ -12423,7 +12958,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 69,
+        "line": 70,
         "signature": "pub mod translate;"
       },
       {
@@ -12431,7 +12966,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 70,
+        "line": 71,
         "signature": "pub mod trivia;"
       },
       {
@@ -12439,7 +12974,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 71,
+        "line": 72,
         "signature": "pub mod vocab;"
       },
       {
@@ -12447,7 +12982,7 @@
         "kind": "module",
         "doc": "",
         "file": "lib.rs",
-        "line": 72,
+        "line": 73,
         "signature": "pub mod web_runtime;"
       },
       {
@@ -12455,7 +12990,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 74,
+        "line": 75,
         "signature": "pub use accel::{"
       },
       {
@@ -12463,7 +12998,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 77,
+        "line": 78,
         "signature": "pub use ast::{"
       },
       {
@@ -12471,7 +13006,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 84,
+        "line": 85,
         "signature": "pub use ast_query::{"
       },
       {
@@ -12479,7 +13014,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 88,
+        "line": 89,
         "signature": "pub use bind::{AccelerationTier, Host, HostEnvironment, LocalHost};"
       },
       {
@@ -12487,7 +13022,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 89,
+        "line": 90,
         "signature": "pub use budget::{Budget, SENTINEL_BYTES};"
       },
       {
@@ -12495,7 +13030,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 90,
+        "line": 91,
         "signature": "pub use cbor_ast::{"
       },
       {
@@ -12503,7 +13038,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 97,
+        "line": 98,
         "signature": "pub use check::{"
       },
       {
@@ -12511,7 +13046,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 101,
+        "line": 102,
         "signature": "pub use dag::{"
       },
       {
@@ -12519,7 +13054,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 106,
+        "line": 107,
         "signature": "pub use degrade::{gpu_missing, llm_missing};"
       },
       {
@@ -12527,23 +13062,23 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 107,
+        "line": 108,
         "signature": "pub use deontic_interrupt::{"
       },
       {
-        "name": "DiagnoseReport}",
+        "name": "{",
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 111,
-        "signature": "pub use diagnose::{diagnose, DiagnoseReport};"
+        "line": 112,
+        "signature": "pub use diagnose::{"
       },
       {
         "name": "Diagnostic}",
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 112,
+        "line": 116,
         "signature": "pub use error::{DiagCode, Diagnostic};"
       },
       {
@@ -12551,7 +13086,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 113,
+        "line": 117,
         "signature": "pub use eval::{populate_import_aliases, Engine, Env};"
       },
       {
@@ -12559,7 +13094,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 114,
+        "line": 118,
         "signature": "pub use grammar::{DIAGNOSTIC_SCHEMA_JSON, EBNF, GBNF, SOURCE_SCHEMA_JSON};"
       },
       {
@@ -12567,7 +13102,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 115,
+        "line": 119,
         "signature": "pub use lexicon_pin::{"
       },
       {
@@ -12575,7 +13110,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 121,
+        "line": 125,
         "signature": "pub use parse::{parse_cell, parse_program};"
       },
       {
@@ -12583,7 +13118,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 122,
+        "line": 126,
         "signature": "pub use topology_decl::{"
       },
       {
@@ -12591,7 +13126,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 126,
+        "line": 130,
         "signature": "pub use projectional::{"
       },
       {
@@ -12599,7 +13134,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 130,
+        "line": 134,
         "signature": "pub use reactive_cell::{ReactiveCell, ReactiveCellError, ReactiveCellGraph};"
       },
       {
@@ -12607,7 +13142,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 131,
+        "line": 135,
         "signature": "pub use reflection::{"
       },
       {
@@ -12615,7 +13150,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 134,
+        "line": 138,
         "signature": "pub use span::Span;"
       },
       {
@@ -12623,7 +13158,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 135,
+        "line": 139,
         "signature": "pub use unicode_ident::{"
       },
       {
@@ -12631,7 +13166,7 @@
         "kind": "use",
         "doc": "",
         "file": "lib.rs",
-        "line": 139,
+        "line": 143,
         "signature": "pub use value::{"
       },
       {
@@ -12639,7 +13174,7 @@
         "kind": "fn",
         "doc": "Parse, check, and evaluate a Pure cell (`= expr`).",
         "file": "lib.rs",
-        "line": 146,
+        "line": 150,
         "signature": "pub fn eval_cell<H: Host>(src: &str, host: &mut H, env: &mut Env) -> Result<Value, Diagnostic> {"
       },
       {
@@ -12647,7 +13182,7 @@
         "kind": "fn",
         "doc": "Parse and check a module. Does not run hooks.",
         "file": "lib.rs",
-        "line": 154,
+        "line": 158,
         "signature": "pub fn load_program(src: &str) -> Result<Program, Diagnostic> {"
       },
       {
@@ -12655,7 +13190,7 @@
         "kind": "fn",
         "doc": "Evaluate a named function from a checked program.\nImport aliases from the program are populated into `env` before evaluation.",
         "file": "lib.rs",
-        "line": 162,
+        "line": 166,
         "signature": "pub fn eval_function<H: Host>("
       },
       {
@@ -12663,7 +13198,7 @@
         "kind": "fn",
         "doc": "Dispatch a hook event on a checked program.\n\n`path` is the event path (e.g. `[\"pulse\", \"message\"]` for `on pulse:message(…)`\nor `[\"tick\"]` for `on tick(…)`). `args` are bound to the hook's parameters\nin declaration order. Returns `Ok(Value::Null)` if no matching hook exists.",
         "file": "lib.rs",
-        "line": 179,
+        "line": 183,
         "signature": "pub fn dispatch_hook<H: Host>("
       }
     ]
@@ -13178,11 +13713,19 @@
         "signature": "pub mod topology_and_manifold;"
       },
       {
+        "name": "ui_vec_surface",
+        "kind": "module",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 25,
+        "signature": "pub mod ui_vec_surface;"
+      },
+      {
         "name": "NUM_AND_AUTODIFF_BINDINGS}",
         "kind": "use",
         "doc": "",
         "file": "mod.rs",
-        "line": 29,
+        "line": 30,
         "signature": "pub use num_and_autodiff::{call_num_and_autodiff, NUM_AND_AUTODIFF_BINDINGS};"
       },
       {
@@ -13190,7 +13733,7 @@
         "kind": "use",
         "doc": "",
         "file": "mod.rs",
-        "line": 30,
+        "line": 31,
         "signature": "pub use reflect_and_types::{call_reflect_and_types, REFLECT_AND_TYPES_BINDINGS};"
       },
       {
@@ -13198,7 +13741,7 @@
         "kind": "use",
         "doc": "",
         "file": "mod.rs",
-        "line": 31,
+        "line": 32,
         "signature": "pub use text_and_collections::{"
       },
       {
@@ -13206,15 +13749,23 @@
         "kind": "use",
         "doc": "",
         "file": "mod.rs",
-        "line": 34,
+        "line": 35,
         "signature": "pub use topology_and_manifold::{call_topology_and_manifold, TOPOLOGY_AND_MANIFOLD_BINDINGS};"
+      },
+      {
+        "name": "UI_VEC_SURFACE_BINDINGS}",
+        "kind": "use",
+        "doc": "",
+        "file": "mod.rs",
+        "line": 36,
+        "signature": "pub use ui_vec_surface::{call_ui_vec_surface, UI_VEC_SURFACE_BINDINGS};"
       },
       {
         "name": "call_stdlib_v2",
         "kind": "fn",
         "doc": "Dispatches any VibeScript `v0.02` (`vibe-0.2`) standard library call.",
         "file": "mod.rs",
-        "line": 41,
+        "line": 43,
         "signature": "pub fn call_stdlib_v2("
       }
     ]
@@ -13683,6 +14234,28 @@
         "file": "simplex_and_sheaf.rs",
         "line": 10,
         "signature": "pub fn call_simplex_and_sheaf("
+      }
+    ]
+  },
+  {
+    "name": "stdlib_v2::ui_vec_surface",
+    "doc": "VibeScript Superior UI, Vector, Typography, Shader Surface & Tri-Target 3D Stdlib\n(`ui.*`, `vec.*`, `type.*`, `surface.*`, `scene3d.*`).\n\nProvides CSS-parity+ layout & tokens, SVG-parity+ procedural & boolean vector graphics,\nworld-language script-aware typography, WGSL GPU shader surfaces, and full 3D/10D scene\nprimitives targeting Native (`Vulkan` / `DX12` / `Metal`), `WebGPU` (`webgpu-wasm`),\nand `WebGL2` (`webgl2-wasm` via `etalon-render::prism_webgl2`).",
+    "items": [
+      {
+        "name": "UI_VEC_SURFACE_BINDINGS",
+        "kind": "const",
+        "doc": "",
+        "file": "ui_vec_surface.rs",
+        "line": 17,
+        "signature": "pub const UI_VEC_SURFACE_BINDINGS: &[&str] = &["
+      },
+      {
+        "name": "call_ui_vec_surface",
+        "kind": "fn",
+        "doc": "Dispatch `ui.*`, `vec.*`, `type.*`, `surface.*`, and `scene3d.*` VibeScript stdlib calls.",
+        "file": "ui_vec_surface.rs",
+        "line": 255,
+        "signature": "pub fn call_ui_vec_surface("
       }
     ]
   },

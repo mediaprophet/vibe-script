@@ -2,14 +2,14 @@
 
 You are authoring **Vibe**, a typed language for **humans** (and the tools that help them). **Poet** is a host, not the language. A chatbot is a **tool**, not a human. Do not invent JavaScript, Python, or Host APIs.
 
-Engine: QualiaDB tree **`0.0.40`** [`crates/vibe`](https://github.com/mediaprophet/qualiaDB/tree/0.0.40/crates/vibe).  
+Engine: QualiaDB tree **`0.0.41.6`** [`crates/vibe`](https://github.com/mediaprophet/qualiaDB/tree/0.0.41.6/crates/vibe).  
 Tools (this repo): LSP, highlighting, playground, docs. Workspace version **`0.0.1`** — do not bump it.
 
 Current dialect (not the first-shot workshop sketch): [`docs/vocab.md`](../docs/vocab.md), [`docs/language-contract.md`](../docs/language-contract.md).
 
 ## Read first
 
-1. QualiaDB [`vibescript-core.md`](https://github.com/mediaprophet/qualiaDB/blob/0.0.38/docs/manuals/standards/vibescript-core.md) — syntax, types, effects, fixtures.
+1. QualiaDB [`vibescript-core.md`](https://github.com/mediaprophet/qualiaDB/blob/0.0.41.6/docs/manuals/standards/vibescript-core.md) — syntax, types, effects, fixtures.
 2. This repo: `docs/vocab.md`, `docs/language-contract.md`, `docs/diagnose.md`, `docs/catalog-honesty.md`.
 3. `using Family;` then `Family.method(...)`. Unknown catalog paths fail closed (`E100`). Missing lease is `E300`.
 4. `vibe::diagnose(src)` → JSON (`error_code`, `span`, `suggested_fix`, `errors` up to 8). Do not execute invalid source.
@@ -62,7 +62,7 @@ When you write vibe-script **pages**, talk to humans:
 - `grammar/vibe-0.1.gbnf` (in-process constrained decode, not Ollama)
 - `grammar/source.schema.json`
 
-Copies of QualiaDB `crates/vibe/grammar/` on `0.0.38`. They track the current dialect; they are not a law that the language may never grow.
+Copies of QualiaDB `crates/vibe/grammar/` (`0.0.41.6`, plus expanded `vibe-0.1.ebnf` productions). They track the current dialect; they are not a law that the language may never grow.
 
 ## Fixtures (QualiaDB `crates/vibe/fixtures/`)
 
