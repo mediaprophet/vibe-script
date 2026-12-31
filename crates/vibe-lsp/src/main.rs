@@ -8,6 +8,7 @@ mod catalog_intel;
 mod nomenclature_diag;
 mod server;
 mod target_capabilities;
+mod wesl_intel;
 
 use server::LspServer;
 use std::io;

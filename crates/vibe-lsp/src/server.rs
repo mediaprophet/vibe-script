@@ -3,6 +3,7 @@
 use crate::catalog_intel::{completions_at, hover_at, workspace_edit_for_fix};
 use crate::nomenclature_diag::diagnostics as nomenclature_diagnostics;
 use crate::target_capabilities::{diagnostics as target_diagnostics, TargetProfile};
+use crate::wesl_intel;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
@@ -71,6 +72,61 @@ impl LineIndex {
             .sum();
         (line, character)
     }
+
+    fn offset_for_position(&self, src: &str, line: usize, character_utf16: usize) -> usize {
+        if line >= self.line_starts.len() {
+            return src.len();
+        }
+        let start = self.line_starts[line];
+        let end = self
+            .line_starts
+            .get(line + 1)
+            .copied()
+            .unwrap_or(src.len());
+        let mut utf16 = 0usize;
+        for (rel, ch) in src[start..end].char_indices() {
+            if utf16 >= character_utf16 {
+                return start + rel;
+            }
+            if ch == '\n' {
+                return start + rel;
+            }
+            utf16 += ch.len_utf16();
+        }
+        end
+    }
+}
+
+fn apply_incremental_change(doc: &mut String, change: &Value) {
+    let Some(text) = change.get("text").and_then(Value::as_str) else {
+        return;
+    };
+    let Some(range) = change.get("range") else {
+        doc.clear();
+        doc.push_str(text);
+        return;
+    };
+    let start_line = range
+        .pointer("/start/line")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
+    let start_char = range
+        .pointer("/start/character")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as usize;
+    let end_line = range
+        .pointer("/end/line")
+        .and_then(Value::as_u64)
+        .unwrap_or(start_line as u64) as usize;
+    let end_char = range
+        .pointer("/end/character")
+        .and_then(Value::as_u64)
+        .unwrap_or(start_char as u64) as usize;
+
+    let idx = LineIndex::new(doc);
+    let start = idx.offset_for_position(doc, start_line, start_char);
+    let end = idx.offset_for_position(doc, end_line, end_char).max(start);
+    doc.replace_range(start..end, text);
 }
 
 /// Convert a byte offset to an LSP (0-based line, 0-based character) position.
@@ -154,7 +210,16 @@ pub fn get_diagnostics_for_target(src: &str, target: TargetProfile) -> Vec<Value
     }
     diagnostics.extend(target_diagnostics(src, target));
     diagnostics.extend(nomenclature_diagnostics(src));
+    diagnostics.extend(wesl_intel::wesl_diagnostics(src, false));
     diagnostics
+}
+
+fn get_diagnostics_for_uri(uri: &str, src: &str, target: TargetProfile) -> Vec<Value> {
+    if wesl_intel::is_wesl_uri(uri) {
+        wesl_intel::wesl_diagnostics(src, true)
+    } else {
+        get_diagnostics_for_target(src, target)
+    }
 }
 
 /// The LSP server state.
@@ -234,10 +299,10 @@ impl<R: BufRead, W: Write> LspServer<R, W> {
                                 "vibeExtensionManifest": true,
                                 "vibeExtensionCatalog": true,
                             },
-                            "textDocumentSync": 1, // full sync
+                            "textDocumentSync": 2, // incremental sync
                             "diagnosticProvider": true,
                             "completionProvider": {
-                                "triggerCharacters": [".", ":", "\"", "(", "{"]
+                                "triggerCharacters": [".", ":", "\"", "(", "{", "@"]
                             },
                             "hoverProvider": true,
                             "codeActionProvider": true,
@@ -301,14 +366,12 @@ impl<R: BufRead, W: Write> LspServer<R, W> {
                 if let Some(params) = msg.get("params") {
                     if let Some(uri) = params.pointer("/textDocument/uri").and_then(|v| v.as_str())
                     {
-                        // Full sync: take the last change.
                         if let Some(changes) =
                             params.pointer("/contentChanges").and_then(|v| v.as_array())
                         {
-                            if let Some(last) = changes.last() {
-                                if let Some(text) = last.get("text").and_then(|v| v.as_str()) {
-                                    self.documents.insert(uri.to_string(), text.to_string());
-                                }
+                            let doc = self.documents.entry(uri.to_string()).or_default();
+                            for change in changes {
+                                apply_incremental_change(doc, change);
                             }
                         }
                         self.publish_diagnostics(uri)?;
@@ -316,8 +379,13 @@ impl<R: BufRead, W: Write> LspServer<R, W> {
                 }
             }
             "textDocument/completion" => {
-                let (src, line, character) = self.completion_context(msg.get("params"));
-                let completions = completions_at(&src, line, character);
+                let (uri, src, line, character) = self.completion_context(msg.get("params"));
+                let completions = if wesl_intel::is_wesl_uri(uri) {
+                    wesl_intel::wesl_completions_at(src, line, character)
+                        .unwrap_or_else(wesl_intel::wesl_default_completions)
+                } else {
+                    completions_at(src, line, character)
+                };
                 let response = json!({
                     "jsonrpc": "2.0",
                     "id": id,
@@ -326,8 +394,14 @@ impl<R: BufRead, W: Write> LspServer<R, W> {
                 self.send_response(response)?;
             }
             "textDocument/hover" => {
-                let (src, line, character) = self.completion_context(msg.get("params"));
-                let hover_text = hover_at(&src, line, character);
+                let (uri, src, line, character) = self.completion_context(msg.get("params"));
+                let hover_text = if wesl_intel::is_wesl_uri(uri) {
+                    wesl_intel::wesl_hover_at(src, line, character).unwrap_or_else(|| {
+                        "**WESL/WGSL Module**\n\nEtalon shader module with conditional `@if` specialization and Prism validation.".to_string()
+                    })
+                } else {
+                    hover_at(src, line, character)
+                };
                 let response = json!({
                     "jsonrpc": "2.0",
                     "id": id,
@@ -347,7 +421,7 @@ impl<R: BufRead, W: Write> LspServer<R, W> {
                         .pointer("/textDocument/uri")
                         .and_then(|v| v.as_str())
                         .unwrap_or("");
-                    let src = self.documents.get(uri).cloned().unwrap_or_default();
+                    let src = self.documents.get(uri).map(String::as_str).unwrap_or("");
                     if let Some(diags) = params
                         .pointer("/context/diagnostics")
                         .and_then(|v| v.as_array())
@@ -362,7 +436,7 @@ impl<R: BufRead, W: Write> LspServer<R, W> {
                                     "diagnostics": [d],
                                     "isPreferred": true,
                                 });
-                                if let Some(edit) = workspace_edit_for_fix(uri, d, &src) {
+                                if let Some(edit) = workspace_edit_for_fix(uri, d, src) {
                                     action["edit"] = edit;
                                 }
                                 actions.push(action);
@@ -426,15 +500,15 @@ impl<R: BufRead, W: Write> LspServer<R, W> {
         Ok(())
     }
 
-    fn completion_context(&self, params: Option<&Value>) -> (String, usize, usize) {
+    fn completion_context<'a>(&'a self, params: Option<&'a Value>) -> (&'a str, &'a str, usize, usize) {
         let Some(params) = params else {
-            return (String::new(), 0, 0);
+            return ("", "", 0, 0);
         };
         let uri = params
             .pointer("/textDocument/uri")
             .and_then(|v| v.as_str())
             .unwrap_or("");
-        let src = self.documents.get(uri).cloned().unwrap_or_default();
+        let src = self.documents.get(uri).map(String::as_str).unwrap_or("");
         let line = params
             .pointer("/position/line")
             .and_then(|v| v.as_u64())
@@ -443,12 +517,14 @@ impl<R: BufRead, W: Write> LspServer<R, W> {
             .pointer("/position/character")
             .and_then(|v| v.as_u64())
             .unwrap_or(0) as usize;
-        (src, line, character)
+        (uri, src, line, character)
     }
 
     fn publish_diagnostics(&mut self, uri: &str) -> io::Result<()> {
-        let text = self.documents.get(uri).cloned().unwrap_or_default();
-        let diags = get_diagnostics_for_target(&text, self.target);
+        let diags = {
+            let text = self.documents.get(uri).map(String::as_str).unwrap_or("");
+            get_diagnostics_for_uri(uri, text, self.target)
+        };
         self.send_notification(
             "textDocument/publishDiagnostics",
             json!({
@@ -673,5 +749,86 @@ mod tests {
         assert_eq!(diags.len(), 6, "expected 6 warning diagnostics, got {diags:?}");
         assert!(diags.iter().all(|d| d["severity"] == 2));
         assert!(diags.iter().all(|d| d["source"] == "vibe-nomenclature"));
+    }
+
+    #[test]
+    fn initialize_advertises_incremental_sync_and_applies_edits() {
+        let init = encode_message(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#);
+        let open = encode_message(&serde_json::to_string(&json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didOpen",
+            "params": {
+                "textDocument": {
+                    "uri": "file:///inc.vibe",
+                    "languageId": "vibe",
+                    "version": 1,
+                    "text": "fn main() { return 1; }",
+                }
+            }
+        })).unwrap());
+        let change = encode_message(&serde_json::to_string(&json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didChange",
+            "params": {
+                "textDocument": { "uri": "file:///inc.vibe", "version": 2 },
+                "contentChanges": [{
+                    "range": {
+                        "start": { "line": 0, "character": 19 },
+                        "end": { "line": 0, "character": 20 }
+                    },
+                    "text": "42"
+                }]
+            }
+        })).unwrap());
+        let bad_edit = encode_message(&serde_json::to_string(&json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didChange",
+            "params": {
+                "textDocument": { "uri": "file:///inc.vibe", "version": 3 },
+                "contentChanges": [{
+                    "range": {
+                        "start": { "line": 0, "character": 19 },
+                        "end": { "line": 0, "character": 21 }
+                    },
+                    "text": "+"
+                }]
+            }
+        })).unwrap());
+        let wesl_open = encode_message(&serde_json::to_string(&json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didOpen",
+            "params": {
+                "textDocument": {
+                    "uri": "file:///test.wesl",
+                    "languageId": "wesl",
+                    "version": 1,
+                    "text": "import unknown::missing;\nlet max_steps = 40u;\n"
+                }
+            }
+        })).unwrap());
+
+        let input = format!("{init}{open}{change}{bad_edit}{wesl_open}");
+        let mut output = Vec::new();
+        {
+            let reader = BufReader::new(Cursor::new(input.as_bytes()));
+            let writer = Cursor::new(&mut output);
+            let mut server = LspServer::new(reader, writer);
+            server.run().unwrap();
+        }
+
+        let mut reader = BufReader::new(Cursor::new(output.as_slice()));
+        let init_msg: Value = serde_json::from_str(&read_message(&mut reader).unwrap().unwrap()).unwrap();
+        assert_eq!(init_msg["result"]["capabilities"]["textDocumentSync"], 2);
+        let d1: Value = serde_json::from_str(&read_message(&mut reader).unwrap().unwrap()).unwrap();
+        assert_eq!(d1["params"]["diagnostics"].as_array().unwrap().len(), 0);
+        let d2: Value = serde_json::from_str(&read_message(&mut reader).unwrap().unwrap()).unwrap();
+        assert_eq!(d2["params"]["diagnostics"].as_array().unwrap().len(), 0);
+        let d3: Value = serde_json::from_str(&read_message(&mut reader).unwrap().unwrap()).unwrap();
+        assert!(!d3["params"]["diagnostics"].as_array().unwrap().is_empty());
+        let d4: Value = serde_json::from_str(&read_message(&mut reader).unwrap().unwrap()).unwrap();
+        let w_diags = d4["params"]["diagnostics"].as_array().unwrap();
+        assert_eq!(w_diags.len(), 2);
+        assert_eq!(w_diags[0]["code"], "WESL002");
+        assert_eq!(w_diags[1]["code"], "WESL003");
     }
 }

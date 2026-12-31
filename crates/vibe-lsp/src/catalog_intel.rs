@@ -8,15 +8,18 @@ mod catalog_intel_symbols;
 mod render_fx_intel;
 
 use catalog_intel_symbols::{
-    clinic_chunk, extension_provider_completions, extension_provider_hover, stage6_hover_at,
-    stdlib_v2_all_bindings, vocab_hover, KEYWORDS, PUPPETEER_SYMBOLS,
+    clinic_chunk, stage6_hover_at, stdlib_v2_all_bindings, vocab_hover, KEYWORDS, PUPPETEER_SYMBOLS,
 };
+use crate::wesl_intel;
 use vibe::catalog::{
     canonical_id, describe, families, family_of, methods_for_family, ALL_INVOKE_IDS,
 };
 use vibe::extension_registry::ExtensionRegistry;
 
 pub fn completions_at(src: &str, line: usize, character: usize) -> Vec<Value> {
+    if let Some(wesl_items) = wesl_intel::wesl_completions_at(src, line, character) {
+        return wesl_items;
+    }
     let offset = position_to_offset(src, line, character);
     let prefix = &src[..offset.min(src.len())];
     if let Some(pfx) = prefix_before_colon(prefix) {
@@ -72,7 +75,7 @@ pub fn completions_at(src: &str, line: usize, character: usize) -> Vec<Value> {
         if !stdlib_matches.is_empty() {
             return stdlib_matches;
         }
-        let ext_matches = extension_provider_completions(family);
+        let ext_matches = cached_extension_provider_completions(family);
         if !ext_matches.is_empty() {
             return ext_matches;
         }
@@ -109,7 +112,7 @@ pub fn completions_at(src: &str, line: usize, character: usize) -> Vec<Value> {
                     "insertText": fam,
                 }));
             }
-            let reg = ExtensionRegistry::with_builtin_providers();
+            let reg = ExtensionRegistry::builtin_providers();
             for p in reg.iter_providers() {
                 let d = p.descriptor();
                 out.push(json!({
@@ -133,6 +136,9 @@ pub fn completions_at(src: &str, line: usize, character: usize) -> Vec<Value> {
 }
 
 pub fn hover_at(src: &str, line: usize, character: usize) -> String {
+    if let Some(wesl_hover) = wesl_intel::wesl_hover_at(src, line, character) {
+        return wesl_hover;
+    }
     let offset = position_to_offset(src, line, character);
     if let Some(stage_hover) = stage6_hover_at(src, offset) {
         return stage_hover;
@@ -164,7 +170,7 @@ pub fn hover_at(src: &str, line: usize, character: usize) -> String {
             "**`{token}`**\n\nVibeScript v0.02 built-in standard library / CBOR-LD / web-runtime binding (pure, deterministic, zero-heap hot-path safe)."
         );
     }
-    if let Some(ext_hover) = extension_provider_hover(&token) {
+    if let Some(ext_hover) = cached_extension_provider_hover(&token) {
         return ext_hover;
     }
     if let Some(fx_hover) = render_fx_intel::render_fx_hover(&token) {
@@ -216,6 +222,110 @@ pub fn workspace_edit_for_fix(uri: &str, diagnostic: &Value, src: &str) -> Optio
 
 fn family_from_source_diagnostic(src: &str) -> Option<&'static str> {
     families().into_iter().find(|&fam| src.contains(fam))
+}
+
+fn cached_extension_provider_completions(prefix_before_dot: &str) -> Vec<Value> {
+    let reg = ExtensionRegistry::builtin_providers();
+    let mut out = Vec::new();
+    for p in reg.iter_providers() {
+        let d = p.descriptor();
+        if d.short_alias == prefix_before_dot {
+            for sub in d.sub_namespaces {
+                out.push(json!({
+                    "label": sub.name,
+                    "kind": 9,
+                    "detail": format!("ABI sub-namespace `{}.{}` (`{}`)", d.short_alias, sub.name, d.canonical_iri.iri),
+                    "insertText": sub.name,
+                }));
+                for f in sub.functions {
+                    let qualified = format!("{}.{}", sub.name, f.name);
+                    out.push(json!({
+                        "label": qualified,
+                        "kind": 3,
+                        "detail": format!("ABI function `{}.{}.{}` (`{}`)", d.short_alias, sub.name, f.name, f.canonical_iri.iri),
+                        "insertText": qualified,
+                        "documentation": format!(
+                            "Canonical IRI: `{}`\nStable ID: `({}, {})` · Effects: `0x{:x}` · Max ticks: `{}`",
+                            f.canonical_iri.iri,
+                            f.stable_id.sub_namespace_id,
+                            f.stable_id.func_id,
+                            f.effects.0,
+                            f.envelope.max_ticks
+                        ),
+                    }));
+                }
+            }
+        } else if let Some((alias, sub_name)) = prefix_before_dot.split_once('.') {
+            if d.short_alias == alias {
+                for sub in d.sub_namespaces {
+                    if sub.name == sub_name {
+                        for f in sub.functions {
+                            out.push(json!({
+                                "label": f.name,
+                                "kind": 3,
+                                "detail": format!("ABI function `{}.{}.{}` (`{}`)", d.short_alias, sub.name, f.name, f.canonical_iri.iri),
+                                "insertText": f.name,
+                                "documentation": format!(
+                                    "Canonical IRI: `{}`\nStable ID: `({}, {})` · Effects: `0x{:x}` · Max ticks: `{}`",
+                                    f.canonical_iri.iri,
+                                    f.stable_id.sub_namespace_id,
+                                    f.stable_id.func_id,
+                                    f.effects.0,
+                                    f.envelope.max_ticks
+                                ),
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn cached_extension_provider_hover(token: &str) -> Option<String> {
+    let reg = ExtensionRegistry::builtin_providers();
+    for p in reg.iter_providers() {
+        let d = p.descriptor();
+        if token == d.short_alias || token == d.canonical_iri.iri {
+            return Some(format!(
+                "**`{}`** (`{}`)\n\nBuilt-in `vibescript-abi` zero-heap extension provider ({} sub-namespace(s), max `{}` ontology `NQuin48` records).",
+                d.short_alias,
+                d.canonical_iri.iri,
+                d.sub_namespaces.len(),
+                d.max_ontology_quins
+            ));
+        }
+        for sub in d.sub_namespaces {
+            let sub_path = format!("{}.{}", d.short_alias, sub.name);
+            if token == sub_path {
+                return Some(format!(
+                    "**`{sub_path}`**\n\nSub-namespace `{}` (`sub_id = {}`) of ABI provider `{}` (`{}`).",
+                    sub.name, sub.sub_id, d.short_alias, d.canonical_iri.iri
+                ));
+            }
+            for f in sub.functions {
+                let fn_path = format!("{}.{}.{}", d.short_alias, sub.name, f.name);
+                if token == fn_path || token == f.canonical_iri.iri {
+                    return Some(format!(
+                        "**`{fn_path}`**\n\nCanonical IRI: `{}`\nStable ID: `({}, {})` · Output kind: `{:?}` (`{}` elems)\nEffects: `0x{:x}` · Max ticks: `{}` · Contract SHA-256 prefix: `{:02x}{:02x}{:02x}{:02x}…`",
+                        f.canonical_iri.iri,
+                        f.stable_id.sub_namespace_id,
+                        f.stable_id.func_id,
+                        f.output_kind,
+                        f.required_output_elems,
+                        f.effects.0,
+                        f.envelope.max_ticks,
+                        f.contract.contract_digest[0],
+                        f.contract.contract_digest[1],
+                        f.contract.contract_digest[2],
+                        f.contract.contract_digest[3],
+                    ));
+                }
+            }
+        }
+    }
+    None
 }
 
 fn prefix_before_colon(prefix: &str) -> Option<&str> {
