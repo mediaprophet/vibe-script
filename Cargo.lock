@@ -145,7 +145,7 @@ dependencies = [
 [[package]]
 name = "etalon-nquin"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=a0e8ee7e6741c93e8dea745417e1a6baf5805de8#a0e8ee7e6741c93e8dea745417e1a6baf5805de8"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=df74783f6a30f40cede36d2cb680869ce2a53d2f#df74783f6a30f40cede36d2cb680869ce2a53d2f"
 dependencies = [
  "bytemuck",
  "log",
@@ -155,22 +155,22 @@ dependencies = [
 [[package]]
 name = "etalon-resources"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=a0e8ee7e6741c93e8dea745417e1a6baf5805de8#a0e8ee7e6741c93e8dea745417e1a6baf5805de8"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=df74783f6a30f40cede36d2cb680869ce2a53d2f#df74783f6a30f40cede36d2cb680869ce2a53d2f"
 
 [[package]]
 name = "etalon-sense-core"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=a0e8ee7e6741c93e8dea745417e1a6baf5805de8#a0e8ee7e6741c93e8dea745417e1a6baf5805de8"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=df74783f6a30f40cede36d2cb680869ce2a53d2f#df74783f6a30f40cede36d2cb680869ce2a53d2f"
 
 [[package]]
 name = "etalon-signal"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=a0e8ee7e6741c93e8dea745417e1a6baf5805de8#a0e8ee7e6741c93e8dea745417e1a6baf5805de8"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=df74783f6a30f40cede36d2cb680869ce2a53d2f#df74783f6a30f40cede36d2cb680869ce2a53d2f"
 
 [[package]]
 name = "etalon-vibe"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=a0e8ee7e6741c93e8dea745417e1a6baf5805de8#a0e8ee7e6741c93e8dea745417e1a6baf5805de8"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=df74783f6a30f40cede36d2cb680869ce2a53d2f#df74783f6a30f40cede36d2cb680869ce2a53d2f"
 dependencies = [
  "etalon-nquin",
  "etalon-resources",
@@ -183,7 +183,7 @@ dependencies = [
 [[package]]
 name = "etalon-wgsl-forge"
 version = "0.0.3"
-source = "git+https://github.com/mediaprophet/etalon.git?rev=a0e8ee7e6741c93e8dea745417e1a6baf5805de8#a0e8ee7e6741c93e8dea745417e1a6baf5805de8"
+source = "git+https://github.com/mediaprophet/etalon.git?rev=df74783f6a30f40cede36d2cb680869ce2a53d2f#df74783f6a30f40cede36d2cb680869ce2a53d2f"
 dependencies = [
  "anvil-gpu",
  "blake3",
