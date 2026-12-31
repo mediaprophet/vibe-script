@@ -45,31 +45,42 @@ pub fn read_message<R: BufRead>(reader: &mut R) -> io::Result<Option<String>> {
     Ok(Some(String::from_utf8_lossy(&body).to_string()))
 }
 
-/// Convert a byte offset to an LSP (0-based line, 0-based character) position.
-pub fn offset_to_position(src: &str, offset: usize) -> (usize, usize) {
-    let mut line = 0;
-    let mut character = 0;
-    let mut current_offset = 0;
-
-    for ch in src.chars() {
-        if current_offset >= offset {
-            break;
-        }
-        if ch == '\n' {
-            line += 1;
-            character = 0;
-        } else {
-            character += ch.len_utf16();
-        }
-        current_offset += ch.len_utf8();
-    }
-    (line, character)
+/// Precomputed line-start byte offsets for `O(log L)` byte-offset to LSP position lookup.
+struct LineIndex {
+    line_starts: Vec<usize>,
 }
 
-/// Convert a vibe Diagnostic to an LSP diagnostic JSON value (with source text for exact line/col).
-pub fn diagnostic_to_lsp_with_src(diag: &Diagnostic, src: &str) -> Value {
-    let (start_line, start_char) = offset_to_position(src, diag.span.start as usize);
-    let (end_line, mut end_char) = offset_to_position(src, diag.span.end as usize);
+impl LineIndex {
+    fn new(src: &str) -> Self {
+        let mut line_starts = vec![0];
+        for (i, b) in src.bytes().enumerate() {
+            if b == b'\n' {
+                line_starts.push(i + 1);
+            }
+        }
+        Self { line_starts }
+    }
+
+    fn position(&self, src: &str, offset: usize) -> (usize, usize) {
+        let clamped = offset.min(src.len());
+        let line = self.line_starts.partition_point(|&start| start <= clamped).saturating_sub(1);
+        let line_start = self.line_starts[line];
+        let character: usize = src[line_start..clamped]
+            .chars()
+            .map(char::len_utf16)
+            .sum();
+        (line, character)
+    }
+}
+
+/// Convert a byte offset to an LSP (0-based line, 0-based character) position.
+pub fn offset_to_position(src: &str, offset: usize) -> (usize, usize) {
+    LineIndex::new(src).position(src, offset)
+}
+
+fn diagnostic_to_lsp_indexed(diag: &Diagnostic, src: &str, idx: &LineIndex) -> Value {
+    let (start_line, start_char) = idx.position(src, diag.span.start as usize);
+    let (end_line, mut end_char) = idx.position(src, diag.span.end as usize);
     if start_line == end_line && start_char == end_char {
         end_char = start_char + 1;
     }
@@ -90,6 +101,11 @@ pub fn diagnostic_to_lsp_with_src(diag: &Diagnostic, src: &str) -> Value {
     }
 
     Value::Object(map)
+}
+
+/// Convert a vibe Diagnostic to an LSP diagnostic JSON value (with source text for exact line/col).
+pub fn diagnostic_to_lsp_with_src(diag: &Diagnostic, src: &str) -> Value {
+    diagnostic_to_lsp_indexed(diag, src, &LineIndex::new(src))
 }
 
 /// Map a DiagCode to an LSP severity (1=Error, 2=Warning, 3=Info, 4=Hint).
@@ -119,20 +135,21 @@ pub fn get_diagnostics(src: &str) -> Vec<Value> {
 pub fn get_diagnostics_for_target(src: &str, target: TargetProfile) -> Vec<Value> {
     let report = diagnose(src);
     let mut diagnostics = Vec::new();
+    let idx = LineIndex::new(src);
     if report.valid {
         diagnostics.extend(target_diagnostics(src, target));
         diagnostics.extend(nomenclature_diagnostics(src));
         return diagnostics;
     } else if report.errors.is_empty() {
         if let Some(err) = report.error {
-            diagnostics.push(diagnostic_to_lsp_with_src(&err, src));
+            diagnostics.push(diagnostic_to_lsp_indexed(&err, src, &idx));
         }
     } else {
         diagnostics.extend(
             report
                 .errors
                 .iter()
-                .map(|d| diagnostic_to_lsp_with_src(d, src)),
+                .map(|d| diagnostic_to_lsp_indexed(d, src, &idx)),
         );
     }
     diagnostics.extend(target_diagnostics(src, target));

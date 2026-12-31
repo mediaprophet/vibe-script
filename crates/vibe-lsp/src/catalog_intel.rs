@@ -81,50 +81,55 @@ pub fn completions_at(src: &str, line: usize, character: usize) -> Vec<Value> {
             return fx_matches;
         }
     }
-    let mut out = Vec::new();
-    for (label, detail) in KEYWORDS {
-        out.push(json!({
-            "label": label,
-            "kind": 14,
-            "detail": detail,
-        }));
-    }
-    for (label, kind, detail, docs) in PUPPETEER_SYMBOLS {
-        out.push(json!({
-            "label": label,
-            "kind": kind,
-            "detail": detail,
-            "documentation": docs,
-            "insertText": label,
-        }));
-    }
-    for fam in families() {
-        out.push(json!({
-            "label": fam,
-            "kind": 9,
-            "detail": format!("Catalog family — `using {fam};` then `{fam}.method(...)`"),
-            "insertText": fam,
-        }));
-    }
-    let reg = ExtensionRegistry::with_builtin_providers();
-    for p in reg.iter_providers() {
-        let d = p.descriptor();
-        out.push(json!({
-            "label": d.short_alias,
-            "kind": 9,
-            "detail": format!("ABI extension provider `{}` (`{}`)", d.short_alias, d.canonical_iri.iri),
-            "insertText": d.short_alias,
-        }));
-    }
-    for id in ALL_INVOKE_IDS.iter().copied().take(32) {
-        out.push(json!({
-            "label": id,
-            "kind": 3,
-            "detail": describe(id),
-        }));
-    }
-    out.extend(render_fx_intel::render_fx_completions());
-    out
+    static DEFAULT_COMPLETIONS: std::sync::OnceLock<Vec<Value>> = std::sync::OnceLock::new();
+    DEFAULT_COMPLETIONS
+        .get_or_init(|| {
+            let mut out = Vec::new();
+            for (label, detail) in KEYWORDS {
+                out.push(json!({
+                    "label": label,
+                    "kind": 14,
+                    "detail": detail,
+                }));
+            }
+            for (label, kind, detail, docs) in PUPPETEER_SYMBOLS {
+                out.push(json!({
+                    "label": label,
+                    "kind": kind,
+                    "detail": detail,
+                    "documentation": docs,
+                    "insertText": label,
+                }));
+            }
+            for fam in families() {
+                out.push(json!({
+                    "label": fam,
+                    "kind": 9,
+                    "detail": format!("Catalog family — `using {fam};` then `{fam}.method(...)`"),
+                    "insertText": fam,
+                }));
+            }
+            let reg = ExtensionRegistry::with_builtin_providers();
+            for p in reg.iter_providers() {
+                let d = p.descriptor();
+                out.push(json!({
+                    "label": d.short_alias,
+                    "kind": 9,
+                    "detail": format!("ABI extension provider `{}` (`{}`)", d.short_alias, d.canonical_iri.iri),
+                    "insertText": d.short_alias,
+                }));
+            }
+            for id in ALL_INVOKE_IDS.iter().copied().take(32) {
+                out.push(json!({
+                    "label": id,
+                    "kind": 3,
+                    "detail": describe(id),
+                }));
+            }
+            out.extend(render_fx_intel::render_fx_completions());
+            out
+        })
+        .clone()
 }
 
 pub fn hover_at(src: &str, line: usize, character: usize) -> String {

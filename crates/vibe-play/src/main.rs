@@ -78,16 +78,18 @@ fn handle(mut stream: TcpStream) -> std::io::Result<()> {
 
     // Read headers
     let mut header_end = None;
+    let mut scan_from = 0usize;
     while header_end.is_none() {
         let n = stream.read(&mut temp)?;
         if n == 0 {
             break;
         }
         buf.extend_from_slice(&temp[..n]);
-        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-            header_end = Some(pos);
+        if let Some(rel) = buf[scan_from..].windows(4).position(|w| w == b"\r\n\r\n") {
+            header_end = Some(scan_from + rel);
             break;
         }
+        scan_from = buf.len().saturating_sub(3);
         if buf.len() > 1_048_576 {
             // Header too large
             return respond_status(&mut stream, "413 Payload Too Large", b"Header too large");
@@ -107,10 +109,14 @@ fn handle(mut stream: TcpStream) -> std::io::Result<()> {
     let raw_path = req_parts.next().unwrap_or("/");
     let path = raw_path.split('?').next().unwrap_or("/");
 
+    const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
     let mut content_length: usize = 0;
     for line in lines {
         if let Some(val) = line.to_lowercase().strip_prefix("content-length:") {
             if let Ok(len) = val.trim().parse::<usize>() {
+                if len > MAX_BODY_BYTES {
+                    return respond_status(&mut stream, "413 Payload Too Large", b"Request body too large");
+                }
                 content_length = len;
             }
         }
@@ -155,15 +161,27 @@ fn handle(mut stream: TcpStream) -> std::io::Result<()> {
             }
         }
         ("GET", "/api/extensions") => {
-            match vibe_tooling::reference_preview().and_then(|v| vibe_tooling::manifest_bytes(&v)) {
-                Ok(bytes) => respond(&mut stream, "application/json", &bytes),
-                Err(e) => respond_status(&mut stream, "500 Internal Server Error", format!("Descriptor export failed: {e:?}").as_bytes()),
+            static EXT_PREVIEW: std::sync::OnceLock<Result<Vec<u8>, String>> = std::sync::OnceLock::new();
+            let cached = EXT_PREVIEW.get_or_init(|| {
+                vibe_tooling::reference_preview()
+                    .and_then(|v| vibe_tooling::manifest_bytes(&v))
+                    .map_err(|e| format!("Descriptor export failed: {e:?}"))
+            });
+            match cached {
+                Ok(bytes) => respond(&mut stream, "application/json", bytes),
+                Err(msg) => respond_status(&mut stream, "500 Internal Server Error", msg.as_bytes()),
             }
         }
         ("GET", "/api/extensions/all") => {
-            match vibe_tooling::export_all_builtin_providers().and_then(|v| vibe_tooling::manifest_bytes(&v)) {
-                Ok(bytes) => respond(&mut stream, "application/json", &bytes),
-                Err(e) => respond_status(&mut stream, "500 Internal Server Error", format!("Provider catalog export failed: {e:?}").as_bytes()),
+            static EXT_ALL: std::sync::OnceLock<Result<Vec<u8>, String>> = std::sync::OnceLock::new();
+            let cached = EXT_ALL.get_or_init(|| {
+                vibe_tooling::export_all_builtin_providers()
+                    .and_then(|v| vibe_tooling::manifest_bytes(&v))
+                    .map_err(|e| format!("Provider catalog export failed: {e:?}"))
+            });
+            match cached {
+                Ok(bytes) => respond(&mut stream, "application/json", bytes),
+                Err(msg) => respond_status(&mut stream, "500 Internal Server Error", msg.as_bytes()),
             }
         }
         ("POST", "/api/diagnose") => {

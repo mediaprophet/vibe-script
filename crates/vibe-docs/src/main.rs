@@ -33,7 +33,7 @@ fn extract_doc_comments(lines: &[String], line_idx: usize) -> String {
         let trimmed = lines[i].trim();
         if let Some(rest) = trimmed.strip_prefix("///") {
             let rest = rest.strip_prefix(' ').unwrap_or(rest);
-            doc_lines.insert(0, rest.to_string());
+            doc_lines.push(rest.to_string());
         } else if trimmed.starts_with("//!") {
             // Module doc — stop here
             break;
@@ -43,6 +43,7 @@ fn extract_doc_comments(lines: &[String], line_idx: usize) -> String {
             break;
         }
     }
+    doc_lines.reverse();
     doc_lines.join("\n")
 }
 
