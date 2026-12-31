@@ -85,10 +85,7 @@ impl LineIndex {
             .unwrap_or(src.len());
         let mut utf16 = 0usize;
         for (rel, ch) in src[start..end].char_indices() {
-            if utf16 >= character_utf16 {
-                return start + rel;
-            }
-            if ch == '\n' {
+            if utf16 >= character_utf16 || ch == '\n' || ch == '\r' {
                 return start + rel;
             }
             utf16 += ch.len_utf16();
@@ -159,11 +156,6 @@ fn diagnostic_to_lsp_indexed(diag: &Diagnostic, src: &str, idx: &LineIndex) -> V
     Value::Object(map)
 }
 
-/// Convert a vibe Diagnostic to an LSP diagnostic JSON value (with source text for exact line/col).
-pub fn diagnostic_to_lsp_with_src(diag: &Diagnostic, src: &str) -> Value {
-    diagnostic_to_lsp_indexed(diag, src, &LineIndex::new(src))
-}
-
 /// Map a DiagCode to an LSP severity (1=Error, 2=Warning, 3=Info, 4=Hint).
 fn severity_for_code(code: &vibe::DiagCode) -> u8 {
     match code {
@@ -195,6 +187,7 @@ pub fn get_diagnostics_for_target(src: &str, target: TargetProfile) -> Vec<Value
     if report.valid {
         diagnostics.extend(target_diagnostics(src, target));
         diagnostics.extend(nomenclature_diagnostics(src));
+        diagnostics.extend(wesl_intel::wesl_diagnostics(src, false));
         return diagnostics;
     } else if report.errors.is_empty() {
         if let Some(err) = report.error {
@@ -830,5 +823,21 @@ mod tests {
         assert_eq!(w_diags.len(), 2);
         assert_eq!(w_diags[0]["code"], "WESL002");
         assert_eq!(w_diags[1]["code"], "WESL003");
+    }
+
+    #[test]
+    fn incremental_edit_handles_crlf_line_endings() {
+        let mut doc = "fn a() {}\r\nfn b() { return 1; }\r\n".to_string();
+        apply_incremental_change(
+            &mut doc,
+            &json!({
+                "range": {
+                    "start": { "line": 0, "character": 99 },
+                    "end": { "line": 0, "character": 99 }
+                },
+                "text": " // ok"
+            }),
+        );
+        assert_eq!(doc, "fn a() {} // ok\r\nfn b() { return 1; }\r\n");
     }
 }

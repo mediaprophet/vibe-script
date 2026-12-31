@@ -153,29 +153,14 @@ pub fn wesl_completions_at(src: &str, line: usize, character: usize) -> Option<V
 
 pub fn wesl_default_completions() -> Vec<Value> {
     let mut out = Vec::with_capacity(WESL_MODULES.len() + WESL_FLAGS.len() + WESL_ATTRIBUTES.len());
-    for (module, doc) in WESL_MODULES {
-        out.push(json!({
-            "label": module,
-            "kind": 9,
-            "detail": "Etalon WESL module",
-            "documentation": doc,
-        }));
+    for (m, d) in WESL_MODULES {
+        out.push(json!({ "label": m, "kind": 9, "detail": "Etalon WESL module", "documentation": d }));
     }
-    for (flag, doc) in WESL_FLAGS {
-        out.push(json!({
-            "label": flag,
-            "kind": 21,
-            "detail": "WESL `@if` specialization flag",
-            "documentation": doc,
-        }));
+    for (f, d) in WESL_FLAGS {
+        out.push(json!({ "label": f, "kind": 21, "detail": "WESL `@if` specialization flag", "documentation": d }));
     }
-    for (attr, doc) in WESL_ATTRIBUTES {
-        out.push(json!({
-            "label": attr,
-            "kind": 14,
-            "detail": "WESL/WGSL attribute",
-            "documentation": doc,
-        }));
+    for (a, d) in WESL_ATTRIBUTES {
+        out.push(json!({ "label": a, "kind": 14, "detail": "WESL/WGSL attribute", "documentation": d }));
     }
     out
 }
@@ -216,14 +201,45 @@ pub fn wesl_hover_at(src: &str, line: usize, character: usize) -> Option<String>
     None
 }
 
-pub fn wesl_diagnostics(src: &str, is_shader_doc: bool) -> Vec<Value> {
-    let mut diags = Vec::new();
-    for (line_idx, line) in src.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("//") {
-            continue;
+fn scrub_comments_and_strings(src: &str) -> String {
+    let b = src.as_bytes();
+    let mut out = String::with_capacity(src.len());
+    let (mut i, mut block_depth, mut in_str, mut in_line) = (0usize, 0usize, false, false);
+    while i < b.len() {
+        let ch = src[i..].chars().next().unwrap();
+        let len = ch.len_utf8();
+        if ch == '\n' { in_line = false; out.push('\n'); i += len; continue; }
+        if in_line { out.push(' '); i += len; continue; }
+        if in_str {
+            if b[i] == b'\\' && i + 1 < b.len() {
+                let esc = src[i + 1..].chars().next().unwrap();
+                out.push(' ');
+                if esc == '\n' { out.push('\n'); } else { out.push(' '); }
+                i += 1 + esc.len_utf8();
+                continue;
+            }
+            if b[i] == b'"' { in_str = false; }
+            out.push(' '); i += len; continue;
         }
+        if block_depth > 0 {
+            if src[i..].starts_with("/*") { block_depth += 1; out.push_str("  "); i += 2; continue; }
+            if src[i..].starts_with("*/") { block_depth -= 1; out.push_str("  "); i += 2; continue; }
+            out.push(' '); i += len; continue;
+        }
+        if src[i..].starts_with("//") { in_line = true; out.push_str("  "); i += 2; continue; }
+        if src[i..].starts_with("/*") { block_depth = 1; out.push_str("  "); i += 2; continue; }
+        if b[i] == b'"' { in_str = true; out.push(' '); i += 1; continue; }
+        out.push(ch); i += len;
+    }
+    out
+}
 
+pub fn wesl_diagnostics(src: &str, is_shader_doc: bool) -> Vec<Value> {
+    let scrubbed = scrub_comments_and_strings(src);
+    let mut diags = Vec::new();
+    for (line_idx, line) in scrubbed.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() { continue; }
         if let Some(at_pos) = trimmed.find("@if(").or_else(|| trimmed.find("@elif(")) {
             let directive = &trimmed[at_pos..];
             let open_paren = directive.find('(').unwrap_or(0);
@@ -468,5 +484,7 @@ mod tests {
         assert_eq!(forwarded.len(), 1);
         assert_eq!(forwarded[0]["source"], "wgsl-analyzer");
         assert_eq!(forwarded[0]["code"], "E0308");
+        let ignored = "/* @if()\nlet max_steps = 99u; */\nlet s = \"import bad::mod; let max_steps = 64u;\";\n// @if(\n";
+        assert!(wesl_diagnostics(ignored, true).is_empty());
     }
 }
