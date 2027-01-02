@@ -9,7 +9,13 @@ function activate(context) {
     "vibe",
     "VibeScript",
     { command, transport: TransportKind.stdio },
-    { documentSelector: [{ scheme: "file", language: "vibe" }] }
+    {
+      documentSelector: [
+        { scheme: "file", language: "vibe" },
+        { scheme: "file", language: "wesl" },
+        { scheme: "file", pattern: "**/*.wesl" }
+      ]
+    }
   );
   client.start();
   context.subscriptions.push({ dispose: () => client && client.stop() });

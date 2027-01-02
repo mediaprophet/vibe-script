@@ -1,6 +1,7 @@
 //! LSP server implementation — JSON-RPC over stdin/stdout (P1.3).
 
 use crate::catalog_intel::{completions_at, hover_at, workspace_edit_for_fix};
+use crate::navigation::{document_symbols, goto_definition};
 use crate::nomenclature_diag::diagnostics as nomenclature_diagnostics;
 use crate::target_capabilities::{diagnostics as target_diagnostics, TargetProfile};
 use crate::wesl_intel;
@@ -300,6 +301,8 @@ impl<R: BufRead, W: Write> LspServer<R, W> {
                             "hoverProvider": true,
                             "codeActionProvider": true,
                             "documentFormattingProvider": true,
+                            "documentSymbolProvider": true,
+                            "definitionProvider": true,
                         },
                         "serverInfo": {
                             "name": "vibe-lsp",
@@ -370,6 +373,66 @@ impl<R: BufRead, W: Write> LspServer<R, W> {
                         self.publish_diagnostics(uri)?;
                     }
                 }
+            }
+            "textDocument/didClose" => {
+                if let Some(uri) = msg
+                    .pointer("/params/textDocument/uri")
+                    .and_then(|v| v.as_str())
+                {
+                    self.documents.remove(uri);
+                    self.send_notification(
+                        "textDocument/publishDiagnostics",
+                        json!({
+                            "uri": uri,
+                            "diagnostics": [],
+                        }),
+                    )?;
+                }
+            }
+            "textDocument/didSave" => {
+                if let Some(params) = msg.get("params") {
+                    if let Some(uri) = params.pointer("/textDocument/uri").and_then(|v| v.as_str())
+                    {
+                        if let Some(text) = params.get("text").and_then(|v| v.as_str()) {
+                            self.documents.insert(uri.to_string(), text.to_string());
+                        }
+                        if self.documents.contains_key(uri) {
+                            self.publish_diagnostics(uri)?;
+                        }
+                    }
+                }
+            }
+            "textDocument/documentSymbol" => {
+                let uri = msg
+                    .pointer("/params/textDocument/uri")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let symbols = if wesl_intel::is_wesl_uri(uri) {
+                    Vec::new()
+                } else {
+                    let src = self.documents.get(uri).map(String::as_str).unwrap_or("");
+                    document_symbols(src)
+                };
+                let response = json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": symbols,
+                });
+                self.send_response(response)?;
+            }
+            "textDocument/definition" => {
+                let (uri, src, line, character) = self.completion_context(msg.get("params"));
+                let location = if wesl_intel::is_wesl_uri(uri) {
+                    Value::Null
+                } else {
+                    goto_definition(uri, src, line, character)
+                };
+                let response = json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": location,
+                });
+                self.send_response(response)?;
             }
             "textDocument/completion" => {
                 let (uri, src, line, character) = self.completion_context(msg.get("params"));

@@ -10,6 +10,10 @@ mod render_fx_intel;
 use catalog_intel_symbols::{
     clinic_chunk, stage6_hover_at, stdlib_v2_all_bindings, vocab_hover, KEYWORDS, PUPPETEER_SYMBOLS,
 };
+use crate::studio_catalog::{
+    capability_string_completions, format_audit_capability_hover, format_studio_morphism_hover,
+    lookup_audit_capability, lookup_studio_morphism, quoted_string_at,
+};
 use crate::wesl_intel;
 use vibe::catalog::{
     canonical_id, describe, families, family_of, methods_for_family, ALL_INVOKE_IDS,
@@ -17,10 +21,10 @@ use vibe::catalog::{
 use vibe::extension_registry::ExtensionRegistry;
 
 pub fn completions_at(src: &str, line: usize, character: usize) -> Vec<Value> {
-    if let Some(wesl_items) = wesl_intel::wesl_completions_at(src, line, character) {
-        return wesl_items;
-    }
     let offset = position_to_offset(src, line, character);
+    if let Some(cap_items) = capability_string_completions(src, offset) {
+        return cap_items;
+    }
     let prefix = &src[..offset.min(src.len())];
     if let Some(pfx) = prefix_before_colon(prefix) {
         let chunk = clinic_chunk();
@@ -60,7 +64,7 @@ pub fn completions_at(src: &str, line: usize, character: usize) -> Vec<Value> {
                 .collect();
         }
         let ns_prefix = format!("{family}.");
-        let stdlib_matches: Vec<Value> = stdlib_v2_all_bindings()
+        let mut dot_out: Vec<Value> = stdlib_v2_all_bindings()
             .filter_map(|id| id.strip_prefix(&ns_prefix).map(|m| (id, m)))
             .map(|(id, method)| {
                 json!({
@@ -72,17 +76,14 @@ pub fn completions_at(src: &str, line: usize, character: usize) -> Vec<Value> {
                 })
             })
             .collect();
-        if !stdlib_matches.is_empty() {
-            return stdlib_matches;
+        dot_out.extend(cached_extension_provider_completions(family));
+        dot_out.extend(render_fx_intel::render_fx_dot_completions(family));
+        if !dot_out.is_empty() {
+            return dot_out;
         }
-        let ext_matches = cached_extension_provider_completions(family);
-        if !ext_matches.is_empty() {
-            return ext_matches;
-        }
-        let fx_matches = render_fx_intel::render_fx_dot_completions(family);
-        if !fx_matches.is_empty() {
-            return fx_matches;
-        }
+    }
+    if let Some(wesl_items) = wesl_intel::wesl_completions_at(src, line, character) {
+        return wesl_items;
     }
     static DEFAULT_COMPLETIONS: std::sync::OnceLock<Vec<Value>> = std::sync::OnceLock::new();
     DEFAULT_COMPLETIONS
@@ -122,7 +123,24 @@ pub fn completions_at(src: &str, line: usize, character: usize) -> Vec<Value> {
                     "insertText": d.short_alias,
                 }));
             }
-            for id in ALL_INVOKE_IDS.iter().copied().take(32) {
+            let mut seen_top: std::collections::HashSet<&'static str> =
+                KEYWORDS.iter().map(|(k, _)| *k).collect();
+            for fam in families() {
+                seen_top.insert(fam);
+            }
+            for binding in stdlib_v2_all_bindings() {
+                if let Some((ns, _)) = binding.split_once('.') {
+                    if seen_top.insert(ns) {
+                        out.push(json!({
+                            "label": ns,
+                            "kind": 9,
+                            "detail": format!("VibeScript v0.02 stdlib namespace `{ns}.*`"),
+                            "insertText": ns,
+                        }));
+                    }
+                }
+            }
+            for id in ALL_INVOKE_IDS.iter().copied() {
                 out.push(json!({
                     "label": id,
                     "kind": 3,
@@ -143,9 +161,35 @@ pub fn hover_at(src: &str, line: usize, character: usize) -> String {
     if let Some(stage_hover) = stage6_hover_at(src, offset) {
         return stage_hover;
     }
+    if let Some(quoted) = quoted_string_at(src, offset) {
+        if let Some(entry) = lookup_studio_morphism(quoted) {
+            return format_studio_morphism_hover(entry, quoted);
+        }
+        if let Some((id, summary)) = lookup_audit_capability(quoted) {
+            return format_audit_capability_hover(id, summary);
+        }
+        if quoted == "capability.invoke" {
+            return "**`capability.invoke`** _(Host Capability Invocation Gate — `E300`)_\n\nAuthorizes `capability.invoke(\"<id>\", { ... })` calls inside `effect fn` / `effect async fn` bodies when paired with `capability(\"<id>\")` in `requires [ ... ];`.".to_string();
+        }
+        if let Some(id) = canonical_id(quoted) {
+            let lease = family_of(id)
+                .map(|f| format!("\n\nLease: `using {f};`"))
+                .unwrap_or_default();
+            return format!(
+                "**`{id}`**\n\n{}\n\nType: host invoke (fail-closed).{lease}",
+                describe(quoted)
+            );
+        }
+    }
     let token = ident_path_at(src, offset);
     if token.is_empty() {
         return "**VibeScript** (`vibe-0.1`)\n\nWorkshop dialect: `using Family;` then `Family.method(...)`. Modal verbs stay terms unless the engine family is leased.".into();
+    }
+    if let Some(entry) = lookup_studio_morphism(&token) {
+        return format_studio_morphism_hover(entry, &token);
+    }
+    if let Some((id, summary)) = lookup_audit_capability(&token) {
+        return format_audit_capability_hover(id, summary);
     }
     let clean_token = token.trim_end_matches(':');
     for (sym, _, detail, docs) in PUPPETEER_SYMBOLS {

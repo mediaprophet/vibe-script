@@ -9,12 +9,20 @@
   "categories": ["Programming Languages"],
   "main": "./extension.js",
   "contributes": {
-    "languages": [{
-      "id": "vibe",
-      "aliases": ["VibeScript", "vibe"],
-      "extensions": [".vibe"],
-      "configuration": "./language-configuration.json"
-    }],
+    "languages": [
+      {
+        "id": "vibe",
+        "aliases": ["VibeScript", "vibe"],
+        "extensions": [".vibe"],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "wesl",
+        "aliases": ["WESL", "wesl"],
+        "extensions": [".wesl"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
     "grammars": [{
       "language": "vibe",
       "scopeName": "source.vibe",

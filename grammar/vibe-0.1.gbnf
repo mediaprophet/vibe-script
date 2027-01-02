@@ -18,52 +18,78 @@ requires-decl ::= "requires" ws "[" ws cap-list? "]" ws ";"
 cap-list ::= cap-spec ( ws "," ws cap-spec )*
 cap-spec ::= "capability" "(" ws string ( ws "," ws ident ws ":" ws expr )* ws ")"
 
-item ::= fn-decl | hook-decl | const-decl | cell-decl | present-decl | bind-decl | enum-decl | field-decl | material-decl | law-decl | stmt
+item ::= fn-decl | hook-decl | const-decl | cell-decl | present-decl | bind-decl | enum-decl | field-decl | material-decl | law-decl | direction-decl | cohort-decl | wind-field-decl | stmt
 bind-decl ::= "bind" ws expr ws "<->" ws expr ( ws "using" ws ident ws "[" ws expr ws "," ws expr ws "]" )? ( ws "resolve" ws ident )? ws ";"
-fn-decl ::= effect-class? ws "async"? ws "fn" ws ident ws "(" ws params? ")" ws budget? ( "->" ws type-name )? ws block
-hook-decl ::= "on" ws ident ( ":" ident )* ws "(" ws params? ")" ws budget? ( "->" ws type-name )? ws block
-const-decl ::= "const" ws ident ( ws ":" ws type-name )? ws "=" ws expr ws ";"
+fn-decl ::= effect-class? ws "async"? ws "fn" ws ident ws "(" ws params? ")" ws budget? ( "->" ws type-expr )? ws block
+hook-decl ::= "on" ws ident ( ":" ident )* ws "(" ws params? ")" ws budget? ( "->" ws type-expr )? ws block
+const-decl ::= "const" ws ident ( ws ":" ws type-expr )? ws "=" ws expr ws ";"
 cell-decl ::= effect-class? ws "cell" ws ident ( "(" ws params? ")" )? ( ws "when" ws expr )? ws ( ":=" | "=" ) ws expr ws ";"
 present-decl ::= "present" ws ident ws "{" ws present-prop* "}"
 present-prop ::= ident ws ":" ws expr
+direction-decl ::= "direction" ws ( ( "aura" | "pulse" ) ws )? ident ws "{" ws ( named-arg ws ( "," | ";" )? ws )* "}" ( ws ";" )?
+cohort-decl ::= "cohort" ws ident ws "{" ws ( named-arg ws ( "," | ";" )? ws )* "}" ( ws ";" )?
+wind-field-decl ::= "wind_field" ws ident ws "{" ws ( named-arg ws ( "," | ";" )? ws )* "}" ( ws ";" )?
 enum-decl ::= "enum" ws ident ws "{" ws ident ( ws "," ws ident )* ws "}"
-field-decl ::= "field" ws ident ws ":" ws type-name ( ws "unit" ws ":" ws iri )? ws ";"
-material-decl ::= "material" ws ident ws "{" ws ident ws ":" ws expr ( ws "," ws ident ws ":" ws expr )* ws "}"
+field-decl ::= "field" ws ident ws ":" ws type-expr ( ws "unit" ws ":" ws iri )? ws ";"
+material-decl ::= "material" ws ident ws "{" ws named-arg ( ws "," ws named-arg )* ws "}"
 law-decl ::= "law" ws ident ws "when" ws expr ws "=>" ws expr ws ";"
-effect-class ::= "pure" | "effect" | "hot" | "cold"
-budget ::= "budget" "(" ws ident ws ":" ws expr ( ws "," ws ident ws ":" ws expr )* ws ")"
+effect-class ::= "pure" | "effect" | "hot" | "cold" | "async"
+budget ::= "budget" "(" ws named-arg ( ws "," ws named-arg )* ws ")"
 
-params ::= ident ws ":" ws type-name ( ws "," ws ident ws ":" ws type-name )*
-type-name ::= "i32" | "u32" | "i64" | "u64" | "f32" | "f64" | "bool" | "string" | "Iri" | "Quin" | "Result" | "Receipt" | ident
+params ::= ident ws ":" ws type-expr ( ws "," ws ident ws ":" ws type-expr )*
+type-expr ::= type-name ( ws "<" ws type-expr ( ws "," ws type-expr )* ws ">" )?
+type-name ::= "i32" | "u32" | "i64" | "u64" | "f32" | "f64" | "bool" | "string" | "bytes" | "Iri" | "BlankNode" | "Did" | "Hash" | "Var" | "Literal" | "TripleTerm" | "Reifier" | "Quin" | "QuinRef" | "AssetRef" | "TensorRef" | "GeometryRef" | "Option" | "Result" | "List" | "Record" | "Receipt" | "Stream" | "Future" | ident
 
-stmt ::= let-stmt | return-stmt | expr ws ";"
-let-stmt ::= "let" ws "mut"? ws ident ( ws ":" ws type-name )? ( ws "=" ws expr )? ";"
-return-stmt ::= "return" ws expr? ";"
+stmt ::= let-stmt | assign-stmt | if-stmt | for-stmt | while-stmt | match-stmt | return-stmt | yield-stmt | transaction-stmt | effect-stmt | expr ws ";"
+let-stmt ::= "let" ws "mut"? ws ident ( ws ":" ws type-expr )? ( ws "=" ws expr )? ws ";"
+assign-stmt ::= term ws "=" ws expr ws ";"
+if-stmt ::= "if" ws expr ws block ( ws "else" ws ( if-stmt | block ) )?
+for-stmt ::= "for" ws ident ws "in" ws expr ws block
+while-stmt ::= "while" ws expr ws block
+match-stmt ::= "match" ws expr ws "{" ws match-arm* "}"
+match-arm ::= pattern ws "=>" ws ( block | ( expr ws "," ) )
+pattern ::= "_" | "Ok" "(" ws pattern ws ")" | "Err" "(" ws pattern ws ")" | "Some" "(" ws pattern ws ")" | "None" | string | number | "true" | "false" | "null" | ident
+return-stmt ::= "return" ( ws expr )? ws ";"
+yield-stmt ::= "yield" ( ws expr )? ws ";"
+transaction-stmt ::= "transaction" ( ws "(" ws named-args ws ")" )? ws block
+effect-stmt ::= "effect" ws expr ws ";"
 block ::= "{" ws stmt* "}"
 
 expr ::= tween ( ws "|>" ws tween )*
-tween ::= term ( ws "~" ws term ws "over" ws term ( ws "ease" ws ident | ws "spring" "(" ws named-args ws ")" )? )?
+tween ::= logical-or ( ws "~" ws logical-or ws "over" ws logical-or ( ws "ease" ws ident | ws "spring" "(" ws named-args? ws ")" )? )?
+logical-or ::= logical-and ( ws "||" ws logical-and )*
+logical-and ::= equality ( ws "&&" ws equality )*
+equality ::= relational ( ws ( "==" | "!=" ) ws relational )*
+relational ::= additive ( ws ( "<=" | ">=" | "<" | ">" ) ws additive )*
+additive ::= multiplicative ( ws ( "+" | "-" ) ws multiplicative )*
+multiplicative ::= unary ( ws ( "*" | "/" | "%" ) ws unary )*
+unary ::= ( ( "!" | "-" | "+" | ( "await" ws ) ) )? term
 term ::= primary ( ws postfix )*
-postfix ::= "." ident | "(" ws args? ")" | "?"
-args ::= expr ( ws "," ws expr )*
-named-args ::= ident ws ":" ws expr ( ws "," ws ident ws ":" ws expr )*
-primary ::= number | string | color | ident | query-var | iri | prefixed | triple | reified | list | record | "(" ws expr ws ")" | graph-query | modal | lambda | if-expr
+postfix ::= "." ident | "(" ws args? ")" | "[" ws expr ws "]" | "?"
+args ::= arg ( ws "," ws arg )*
+arg ::= ( ident ws ":" ws )? expr
+named-args ::= named-arg ( ws "," ws named-arg )*
+named-arg ::= ident ws ":" ws expr
+
+primary ::= quantity-lit | number | string | color | "true" | "false" | "null" | ident | query-var | iri | prefixed | triple | reified | list | record | "(" ws expr ws ")" | graph-query | modal | lambda | if-expr
+quantity-lit ::= number unit-suffix
+unit-suffix ::= ident
 if-expr ::= "if" ws expr ws "{" ws expr ws "}" ws "else" ws ( if-expr | "{" ws expr ws "}" )
 lambda ::= "|" ws ( ident ( ws "," ws ident )* )? ws "|" ws expr
 
 graph-query ::= "graph?" ws ( "ask" ws )? "{" ws expr* "}"
-modal ::= ( "obligate" | "permit" | "forbid" | "knows" | "believes" ) ws "{" ws expr ws "}"
+modal ::= ( "obligate" | "permit" | "forbid" | "knows" | "believes" | "always" | "eventually" | "until" ) ws "{" ws expr ws "}"
 
 triple ::= "<<(" ws expr ws expr ws expr ws ")>>"
 reified ::= "<<" ws expr ws expr ws expr ws "~" ws expr ws ">>"
 
 list ::= "[" ws ( expr ( ws "," ws expr )* )? "]"
-record ::= "{" ws ( ident ws ":" ws expr ( ws "," ws ident ws ":" ws expr )* )? "}"
+record ::= "{" ws ( named-arg ( ws "," ws named-arg )* )? "}"
 ident ::= [A-Za-z_] [A-Za-z0-9_]*
 query-var ::= "?" ident
 prefixed ::= ident ":" [A-Za-z0-9_] [A-Za-z0-9_.-]*
 iri ::= "<" [^<>\s]+ ">"
-string ::= "\"" ( [^"\\] | "\\" ["\\nrt] )* "\""
+string ::= "\"" ( [^"\\] | "\\" ( ["\\nrt0'] | "u{" [0-9A-Fa-f]+ "}" ) )* "\""
 color ::= "#" [0-9A-Fa-f] [0-9A-Fa-f] [0-9A-Fa-f] [0-9A-Fa-f]? [0-9A-Fa-f]? [0-9A-Fa-f]? [0-9A-Fa-f]? [0-9A-Fa-f]?
 number ::= "-"? [0-9]+ ( "." [0-9]+ )?
 ws ::= [ \t\n\r]*
